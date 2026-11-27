@@ -167,6 +167,7 @@ public final class WindowAccessibilityService extends AccessibilityService {
                     String packageName = "";
                     String className = "";
                     boolean windowAppListVisible = false;
+                    boolean passthroughViewPresent = false;
                     try {
                         root = window.getRoot();
                         if (root != null) {
@@ -174,6 +175,11 @@ public final class WindowAccessibilityService extends AccessibilityService {
                             className = text(root.getClassName());
                             if (LauncherAllAppsViewDetector.isLauncherPackage(packageName)) {
                                 windowAppListVisible = containsAllAppsMarker(root);
+                            }
+                            String indicatorViewId =
+                                    HeadUnitWindowRules.passthroughIndicatorViewId(packageName);
+                            if (!indicatorViewId.isEmpty()) {
+                                passthroughViewPresent = containsViewId(root, indicatorViewId);
                             }
                         }
                     } catch (RuntimeException error) {
@@ -189,11 +195,29 @@ public final class WindowAccessibilityService extends AccessibilityService {
                             root.recycle();
                         }
                     }
+                    String windowTitle = text(window.getTitle());
+                    if (packageName.isEmpty()
+                            && HeadUnitWindowRules.mayHostPassthroughWindow(eventPackage)
+                            && HeadUnitWindowRules.isPassthroughWindow(eventPackage, eventClass)
+                            && (window.isActive() || window.isFocused())
+                            && !HeadUnitWindowRules.passthroughClassForWindow(
+                                    eventPackage, windowTitle, false).isEmpty()) {
+                        packageName = eventPackage;
+                    }
                     if (packageName.equals(eventPackage)
                             && (window.isActive() || window.isFocused())
                             && !eventClass.isEmpty()) {
                         className = eventClass;
                         eventWindowPresent = true;
+                    }
+                    if (HeadUnitWindowRules.mayHostPassthroughWindow(packageName)) {
+                        String passthroughClass = HeadUnitWindowRules.passthroughClassForWindow(
+                                packageName, windowTitle, passthroughViewPresent);
+                        if (!passthroughClass.isEmpty()
+                                && !HeadUnitWindowRules.isPassthroughWindow(
+                                        packageName, className)) {
+                            className = passthroughClass;
+                        }
                     }
                     observations.add(new WindowObservation(
                             packageName,
@@ -330,6 +354,33 @@ public final class WindowAccessibilityService extends AccessibilityService {
             }
         }
         return false;
+    }
+
+    @SuppressWarnings("deprecation")
+    private static boolean containsViewId(AccessibilityNodeInfo root, String viewId) {
+        if (root == null || viewId == null || viewId.isEmpty()) {
+            return false;
+        }
+        List<AccessibilityNodeInfo> matches = null;
+        try {
+            matches = root.findAccessibilityNodeInfosByViewId(viewId);
+            return matches != null && !matches.isEmpty();
+        } catch (RuntimeException error) {
+            AppLog.warnRateLimited(
+                    "accessibility-passthrough-view",
+                    "Cannot inspect accessibility window view id",
+                    error
+            );
+            return false;
+        } finally {
+            if (matches != null) {
+                for (AccessibilityNodeInfo match : matches) {
+                    if (match != null) {
+                        match.recycle();
+                    }
+                }
+            }
+        }
     }
 
     private static String text(CharSequence value) {

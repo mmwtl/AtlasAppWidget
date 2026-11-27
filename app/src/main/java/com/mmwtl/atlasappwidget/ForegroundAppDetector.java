@@ -32,6 +32,8 @@ final class ForegroundAppDetector {
     private final ForegroundEventTracker eventTracker = new ForegroundEventTracker();
     private long lastHomeRefreshTime;
     private long lastQueryTime;
+    private Boolean lastDecisiveHomeVisible;
+    private boolean lastDecisiveShowOnlyInAppList;
 
     ForegroundAppDetector(Context context) {
         this.context = context.getApplicationContext();
@@ -57,6 +59,7 @@ final class ForegroundAppDetector {
 
     boolean isHomeVisible() {
         if (!isDeviceReady()) {
+            lastDecisiveHomeVisible = null;
             return false;
         }
         if (prefs.getBoolean(Prefs.KEY_SHOW_ONLY_IN_APP_LIST, false)) {
@@ -70,18 +73,25 @@ final class ForegroundAppDetector {
         // quickest authoritative source during boot. Do not put the potentially slow UsageStats
         // Binder query in front of a decisive snapshot.
         WindowVisibilityPolicy.Decision decision = evaluateAccessibilitySnapshot();
-        if (decision != WindowVisibilityPolicy.Decision.UNKNOWN) {
-            return decision == WindowVisibilityPolicy.Decision.HOME_VISIBLE;
+        Boolean resolved = resolveDecision(decision, false);
+        if (resolved != null) {
+            return resolved;
         }
 
         // UsageStats remains a bounded fallback for OEM frames where accessibility is not ready
         // yet or cannot disambiguate the active window.
         boolean usageStateAvailable = refreshActivityVisibility();
         decision = evaluateAccessibilitySnapshot();
-        if (decision != WindowVisibilityPolicy.Decision.UNKNOWN) {
-            return decision == WindowVisibilityPolicy.Decision.HOME_VISIBLE;
+        resolved = resolveDecision(decision, false);
+        if (resolved != null) {
+            return resolved;
         }
-        return usageStateAvailable && eventTracker.isAnyPackageVisible(homePackages);
+        boolean homeVisible = usageStateAvailable && eventTracker.isAnyPackageVisible(homePackages);
+        if (usageStateAvailable && decision != WindowVisibilityPolicy.Decision.PRESERVE_CURRENT) {
+            lastDecisiveHomeVisible = homeVisible;
+            lastDecisiveShowOnlyInAppList = false;
+        }
+        return homeVisible;
     }
 
     /**
@@ -91,26 +101,49 @@ final class ForegroundAppDetector {
      */
     Boolean isHomeVisibleFromAccessibility() {
         if (!isDeviceReady()) {
+            lastDecisiveHomeVisible = null;
             return Boolean.FALSE;
         }
+        boolean showOnlyInAppList = prefs.getBoolean(Prefs.KEY_SHOW_ONLY_IN_APP_LIST, false);
         AccessibilityWindowState.Snapshot windowState = AccessibilityWindowState.current();
         long snapshotAge = SystemClock.elapsedRealtime() - windowState.updatedAtElapsedRealtime;
         if (!windowState.available
                 || windowState.updatedAtElapsedRealtime <= 0L
                 || snapshotAge > FAST_ACCESSIBILITY_SNAPSHOT_MAX_AGE_MS) {
-            return prefs.getBoolean(Prefs.KEY_SHOW_ONLY_IN_APP_LIST, false)
-                    ? Boolean.FALSE : null;
+            return showOnlyInAppList ? Boolean.FALSE : null;
         }
         long now = System.currentTimeMillis();
         if (homePackages.isEmpty() || now - lastHomeRefreshTime > 30_000L) {
             refreshHomePackages();
         }
         WindowVisibilityPolicy.Decision decision = evaluateAccessibilitySnapshot(windowState);
-        if (decision == WindowVisibilityPolicy.Decision.UNKNOWN) {
-            return prefs.getBoolean(Prefs.KEY_SHOW_ONLY_IN_APP_LIST, false)
-                    ? Boolean.FALSE : null;
+        Boolean resolved = resolveDecision(decision, showOnlyInAppList);
+        if (resolved != null) {
+            return resolved;
         }
-        return decision == WindowVisibilityPolicy.Decision.HOME_VISIBLE;
+        return showOnlyInAppList ? Boolean.FALSE : null;
+    }
+
+    private Boolean resolveDecision(
+            WindowVisibilityPolicy.Decision decision,
+            boolean showOnlyInAppList
+    ) {
+        if (decision == WindowVisibilityPolicy.Decision.HOME_VISIBLE) {
+            lastDecisiveHomeVisible = Boolean.TRUE;
+            lastDecisiveShowOnlyInAppList = showOnlyInAppList;
+            return Boolean.TRUE;
+        }
+        if (decision == WindowVisibilityPolicy.Decision.HOME_HIDDEN) {
+            lastDecisiveHomeVisible = Boolean.FALSE;
+            lastDecisiveShowOnlyInAppList = showOnlyInAppList;
+            return Boolean.FALSE;
+        }
+        if (decision == WindowVisibilityPolicy.Decision.PRESERVE_CURRENT
+                && lastDecisiveHomeVisible != null
+                && lastDecisiveShowOnlyInAppList == showOnlyInAppList) {
+            return lastDecisiveHomeVisible;
+        }
+        return null;
     }
 
     boolean isDeviceReady() {

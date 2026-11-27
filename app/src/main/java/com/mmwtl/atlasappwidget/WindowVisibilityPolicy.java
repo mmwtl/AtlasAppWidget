@@ -12,6 +12,7 @@ final class WindowVisibilityPolicy {
     enum Decision {
         HOME_VISIBLE,
         HOME_HIDDEN,
+        PRESERVE_CURRENT,
         UNKNOWN
     }
 
@@ -70,17 +71,6 @@ final class WindowVisibilityPolicy {
         int threshold = Math.max(MIN_HIDE_THRESHOLD_PERCENT,
                 Math.min(MAX_HIDE_THRESHOLD_PERCENT, hideThresholdPercent));
 
-        if (showOnlyInAppList) {
-            for (WindowObservation window : windows) {
-                if (window.launcherAppListVisible
-                        && LauncherAllAppsViewDetector.isLauncherPackage(window.packageName)
-                        && (window.active || window.focused)) {
-                    return Decision.HOME_VISIBLE;
-                }
-            }
-            return Decision.HOME_HIDDEN;
-        }
-
         String foregroundPackage = value(eventPackage);
         String foregroundClass = value(eventClass);
         boolean foregroundFromCurrentWindow = !foregroundPackage.isEmpty();
@@ -90,6 +80,72 @@ final class WindowVisibilityPolicy {
         }
         boolean foregroundIsKnownHome = isHomeComponent(
                 foregroundPackage, foregroundClass, homeComponents);
+        boolean passthroughForeground = false;
+        for (WindowObservation window : windows) {
+            if (window != null
+                    && (window.active || window.focused)
+                    && isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
+                passthroughForeground = true;
+                break;
+            }
+        }
+
+        if (showOnlyInAppList) {
+            int appListLayer = Integer.MIN_VALUE;
+            boolean appListPresent = false;
+            for (WindowObservation window : windows) {
+                if (window != null
+                        && window.launcherAppListVisible
+                        && LauncherAllAppsViewDetector.isLauncherPackage(window.packageName)) {
+                    if (window.active || window.focused) {
+                        return Decision.HOME_VISIBLE;
+                    }
+                    appListPresent = true;
+                    appListLayer = Math.max(appListLayer, window.layer);
+                }
+            }
+            if (!passthroughForeground) {
+                return Decision.HOME_HIDDEN;
+            }
+            if (!appListPresent) {
+                for (WindowObservation window : windows) {
+                    if (window != null
+                            && window.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                            && !window.packageName.isEmpty()
+                            && !isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
+                        return Decision.HOME_HIDDEN;
+                    }
+                }
+                return Decision.PRESERVE_CURRENT;
+            }
+            List<CoveredRect> blockingRects = new ArrayList<>();
+            for (WindowObservation window : windows) {
+                if (window == null
+                        || LauncherAllAppsViewDetector.isLauncherPackage(window.packageName)
+                        || isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
+                    continue;
+                }
+                boolean applicationWindow = window.type == AccessibilityWindowInfo.TYPE_APPLICATION;
+                boolean ownPassiveOverlay = ownPackage.equals(window.packageName)
+                        && !applicationWindow && !window.active && !window.focused;
+                if (ownPassiveOverlay) {
+                    continue;
+                }
+                if (applicationWindow && window.layer >= appListLayer
+                        && !window.packageName.isEmpty()) {
+                    if (HeadUnitWindowRules.forceHide(window.packageName, window.className)) {
+                        return Decision.HOME_HIDDEN;
+                    }
+                    CoveredRect clipped = CoveredRect.clipped(window, displayWidth, displayHeight);
+                    if (clipped != null) {
+                        blockingRects.add(clipped);
+                    }
+                }
+            }
+            return coversDisplayPercent(blockingRects, displayWidth, displayHeight, threshold)
+                    ? Decision.HOME_HIDDEN
+                    : Decision.HOME_VISIBLE;
+        }
 
         // UsageEvents may leave a paused GSplit activity marked visible after moveTaskToBack().
         // Only a package tied to the current accessibility window may bypass window inspection;
@@ -104,7 +160,8 @@ final class WindowVisibilityPolicy {
                     && homePackages.contains(window.packageName)
                     && (window.active
                     || window.focused
-                    || window.packageName.equals(foregroundPackage))) {
+                    || window.packageName.equals(foregroundPackage)
+                    || passthroughForeground)) {
                 return Decision.HOME_HIDDEN;
             }
         }
@@ -141,7 +198,8 @@ final class WindowVisibilityPolicy {
             boolean applicationWindow = window.type == AccessibilityWindowInfo.TYPE_APPLICATION;
             boolean ownPassiveOverlay = ownPackage.equals(window.packageName)
                     && !applicationWindow && !window.active && !window.focused;
-            if (ownPassiveOverlay) {
+            if (ownPassiveOverlay
+                    || isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
                 continue;
             }
             if (applicationWindow && !window.packageName.isEmpty()) {
@@ -166,7 +224,8 @@ final class WindowVisibilityPolicy {
             // emitting a fresh window-state event on this head unit. Trust the current focused
             // application window even when the stale event still points at HOME and the restored
             // task uses freeform bounds.
-            if (applicationWindow && (window.active || window.focused)
+            if (applicationWindow
+                    && (window.active || window.focused || (passthroughForeground && aboveLauncher))
                     && HeadUnitWindowRules.forceHide(window.packageName, window.className)) {
                 return Decision.HOME_HIDDEN;
             }
@@ -197,10 +256,29 @@ final class WindowVisibilityPolicy {
         if (launcherPresent || foregroundIsKnownHome) {
             return Decision.HOME_VISIBLE;
         }
+        if (passthroughForeground && !nonHomeApplicationPresent) {
+            return Decision.PRESERVE_CURRENT;
+        }
         if (!foregroundPackage.isEmpty() || nonHomeApplicationPresent) {
             return Decision.HOME_HIDDEN;
         }
         return Decision.UNKNOWN;
+    }
+
+    private static boolean isPassthroughWindow(
+            WindowObservation window,
+            String foregroundPackage,
+            String foregroundClass
+    ) {
+        if (HeadUnitWindowRules.isPassthroughWindow(window.packageName, window.className)) {
+            return true;
+        }
+        return (window.active || window.focused)
+                && !foregroundPackage.isEmpty()
+                && window.packageName.equals(foregroundPackage)
+                && HeadUnitWindowRules.isPassthroughWindow(foregroundPackage, foregroundClass)
+                && (window.className.isEmpty()
+                || !window.className.startsWith(window.packageName + "."));
     }
 
     private static boolean isHomeWindow(

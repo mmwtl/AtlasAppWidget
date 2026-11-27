@@ -1,6 +1,8 @@
 package com.mmwtl.atlasappwidget;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import android.view.accessibility.AccessibilityWindowInfo;
 
@@ -317,6 +319,187 @@ public final class WindowVisibilityPolicyTest {
                 "com.android.permissioncontroller",
                 "GrantPermissionsActivity"
         );
+    }
+
+    @Test
+    public void jarvisVoiceActivityAboveHomeKeepsPanelVisible() {
+        assertDecision(
+                WindowVisibilityPolicy.Decision.HOME_VISIBLE,
+                List.of(
+                        window("launcher", "HomeActivity", false, false,
+                                0, 0, WIDTH, HEIGHT, 0),
+                        window("org.jarvis", "org.jarvis.VoiceActivity", true, true,
+                                0, 0, WIDTH, HEIGHT, 5)
+                ),
+                activity("org.jarvis", "org.jarvis.VoiceActivity"),
+                "org.jarvis",
+                "org.jarvis.VoiceActivity"
+        );
+    }
+
+    @Test
+    public void jarvisVoiceActivityWithGenericRootClassUsesForegroundDisambiguation() {
+        assertDecision(
+                WindowVisibilityPolicy.Decision.HOME_VISIBLE,
+                List.of(
+                        window("launcher", "HomeActivity", false, false,
+                                0, 0, WIDTH, HEIGHT, 0),
+                        window("org.jarvis", "android.widget.FrameLayout", true, true,
+                                0, 0, WIDTH, HEIGHT, 5)
+                ),
+                activity("org.jarvis", "org.jarvis.VoiceActivity"),
+                "",
+                ""
+        );
+    }
+
+    @Test
+    public void jarvisMainActivityAboveHomeHidesPanel() {
+        assertDecision(
+                WindowVisibilityPolicy.Decision.HOME_HIDDEN,
+                List.of(
+                        window("launcher", "HomeActivity", false, false,
+                                0, 0, WIDTH, HEIGHT, 0),
+                        window("org.jarvis", "org.jarvis.MainActivity", true, true,
+                                0, 0, WIDTH, HEIGHT, 5)
+                ),
+                activity("org.jarvis", "org.jarvis.MainActivity"),
+                "org.jarvis",
+                "org.jarvis.MainActivity"
+        );
+    }
+
+    @Test
+    public void jarvisVoiceActivityAboveFullscreenAppKeepsPanelHidden() {
+        assertDecision(
+                WindowVisibilityPolicy.Decision.HOME_HIDDEN,
+                List.of(
+                        window("launcher", "HomeActivity", false, false,
+                                0, 0, WIDTH, HEIGHT, 0),
+                        window("org.jarvis", "android.widget.FrameLayout", false, false,
+                                0, 0, WIDTH, HEIGHT, 3),
+                        window("org.jarvis", "org.jarvis.VoiceActivity", true, true,
+                                0, 0, WIDTH, HEIGHT, 5)
+                ),
+                activity("org.jarvis", "org.jarvis.VoiceActivity"),
+                "org.jarvis",
+                "org.jarvis.VoiceActivity"
+        );
+        assertDecision(
+                WindowVisibilityPolicy.Decision.HOME_HIDDEN,
+                List.of(
+                        window("video", "PlayerActivity", false, false,
+                                0, 0, WIDTH, HEIGHT, 1),
+                        window("org.jarvis", "org.jarvis.VoiceActivity", true, true,
+                                0, 0, WIDTH, HEIGHT, 5)
+                ),
+                activity("org.jarvis", "org.jarvis.VoiceActivity"),
+                "org.jarvis",
+                "org.jarvis.VoiceActivity"
+        );
+    }
+
+    @Test
+    public void jarvisVoiceActivityAbovePermissionDialogKeepsPanelHidden() {
+        assertDecision(
+                WindowVisibilityPolicy.Decision.HOME_HIDDEN,
+                List.of(
+                        window("launcher", "HomeActivity", false, false,
+                                0, 0, WIDTH, HEIGHT, 0),
+                        window("com.android.permissioncontroller", "GrantPermissionsActivity",
+                                false, false, 200, 500, 1240, 1400, 4),
+                        window("org.jarvis", "org.jarvis.VoiceActivity", true, true,
+                                0, 0, WIDTH, HEIGHT, 5)
+                ),
+                activity("org.jarvis", "org.jarvis.VoiceActivity"),
+                "org.jarvis",
+                "org.jarvis.VoiceActivity"
+        );
+    }
+
+    @Test
+    public void jarvisVoiceActivityOverLauncherAllAppsPreservesVisibilityMode() {
+        WindowObservation allApps = new WindowObservation(
+                "com.android.launcher3",
+                "com.android.launcher3.Launcher",
+                AccessibilityWindowInfo.TYPE_APPLICATION,
+                false,
+                false,
+                0,
+                0,
+                0,
+                WIDTH,
+                HEIGHT,
+                true
+        );
+        WindowObservation voice = window("org.jarvis", "org.jarvis.VoiceActivity", true, true,
+                0, 0, WIDTH, HEIGHT, 5);
+        assertEquals(WindowVisibilityPolicy.Decision.HOME_HIDDEN, WindowVisibilityPolicy.evaluate(
+                List.of(allApps, voice),
+                WIDTH,
+                HEIGHT,
+                Set.of("com.android.launcher3"),
+                Set.of("com.android.launcher3/com.android.launcher3.Launcher"),
+                activity("org.jarvis", "org.jarvis.VoiceActivity"),
+                "org.jarvis",
+                "org.jarvis.VoiceActivity",
+                "com.mmwtl.atlasappwidget",
+                WindowVisibilityPolicy.DEFAULT_HIDE_THRESHOLD_PERCENT,
+                false
+        ));
+        assertAppListDecision(
+                WindowVisibilityPolicy.Decision.HOME_VISIBLE,
+                List.of(allApps, voice)
+        );
+        assertAppListDecision(
+                WindowVisibilityPolicy.Decision.HOME_HIDDEN,
+                List.of(
+                        allApps,
+                        window("maps", "MapActivity", false, false,
+                                0, 0, WIDTH, HEIGHT, 2),
+                        voice
+                )
+        );
+    }
+
+    @Test
+    public void jarvisVoiceActivityOccludingUnderlyingWindowsPreservesCurrentVisibility() {
+        List<WindowObservation> occludedByVoice = List.of(
+                new WindowObservation(
+                        "com.android.systemui", "", AccessibilityWindowInfo.TYPE_SYSTEM,
+                        false, false, 2, 0, 1864, WIDTH, HEIGHT),
+                new WindowObservation(
+                        "com.mmwtl.atlasappwidget", "", AccessibilityWindowInfo.TYPE_SYSTEM,
+                        false, false, 1, 100, 1200, 900, 1500),
+                window("org.jarvis", "org.jarvis.VoiceActivity", true, true,
+                        0, 0, WIDTH, HEIGHT, 0)
+        );
+        assertDecision(
+                WindowVisibilityPolicy.Decision.PRESERVE_CURRENT,
+                occludedByVoice,
+                activity("org.jarvis", "org.jarvis.VoiceActivity"),
+                "org.jarvis",
+                "org.jarvis.VoiceActivity"
+        );
+        assertAppListDecision(
+                WindowVisibilityPolicy.Decision.PRESERVE_CURRENT,
+                occludedByVoice
+        );
+    }
+
+    @Test
+    public void jarvisPassthroughRulesIdentifyVoiceWindowOnly() {
+        assertTrue(HeadUnitWindowRules.isPassthroughWindow("org.jarvis", "org.jarvis.VoiceActivity"));
+        assertTrue(HeadUnitWindowRules.isPassthroughWindow("org.jarvis", ".VoiceActivity"));
+        assertFalse(HeadUnitWindowRules.isPassthroughWindow("org.jarvis", "org.jarvis.MainActivity"));
+        assertEquals("org.jarvis.VoiceActivity",
+                HeadUnitWindowRules.passthroughClassForWindow("org.jarvis", "JVoice", false));
+        assertEquals("org.jarvis.VoiceActivity",
+                HeadUnitWindowRules.passthroughClassForWindow("org.jarvis", "", true));
+        assertEquals("",
+                HeadUnitWindowRules.passthroughClassForWindow("org.jarvis", "Jarvis", false));
+        assertEquals("",
+                HeadUnitWindowRules.passthroughClassForWindow("other.app", "JVoice", true));
     }
 
     private static void assertDecision(
