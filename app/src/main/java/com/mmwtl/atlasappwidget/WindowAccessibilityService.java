@@ -34,6 +34,7 @@ public final class WindowAccessibilityService extends AccessibilityService {
     private boolean refreshPending;
     private volatile boolean destroyed;
     private Prefs prefs;
+    private final Runnable identityRefresh = this::requestWindowRefresh;
     private final Runnable launcherAppListRefresh = this::requestWindowRefresh;
     /** Held as a field: SharedPreferences keeps its change listeners weakly. */
     private final SharedPreferences.OnSharedPreferenceChangeListener displayModeListener =
@@ -83,6 +84,7 @@ public final class WindowAccessibilityService extends AccessibilityService {
         } else {
             info.eventTypes = 0;
             info.flags &= ~trackingFlags;
+            mainHandler.removeCallbacks(identityRefresh);
             mainHandler.removeCallbacks(launcherAppListRefresh);
         }
         info.notificationTimeout = 50L;
@@ -121,6 +123,7 @@ public final class WindowAccessibilityService extends AccessibilityService {
         if (prefs != null) {
             prefs.raw().unregisterOnSharedPreferenceChangeListener(displayModeListener);
         }
+        mainHandler.removeCallbacks(identityRefresh);
         mainHandler.removeCallbacks(launcherAppListRefresh);
         windowReader.shutdownNow();
         AccessibilityWindowState.markUnavailable(this);
@@ -246,7 +249,9 @@ public final class WindowAccessibilityService extends AccessibilityService {
                     display.width(),
                     display.height(),
                     eventWindowPresent ? eventPackage : "",
-                    eventWindowPresent ? eventClass : ""
+                    eventWindowPresent ? eventClass : "",
+                    startedAt,
+                    this::scheduleIdentityRefresh
             );
             scheduleLauncherAppListRefresh(launcherAppListVisible);
             notifyOverlayService();
@@ -263,6 +268,11 @@ public final class WindowAccessibilityService extends AccessibilityService {
             }
             mainHandler.post(this::finishWindowRefresh);
         }
+    }
+
+    private void scheduleIdentityRefresh() {
+        mainHandler.removeCallbacks(identityRefresh);
+        mainHandler.postDelayed(identityRefresh, WindowHideRecheck.DELAY_MS);
     }
 
     private void finishWindowRefresh() {

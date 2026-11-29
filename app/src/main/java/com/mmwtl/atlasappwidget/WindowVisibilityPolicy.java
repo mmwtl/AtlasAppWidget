@@ -63,6 +63,36 @@ final class WindowVisibilityPolicy {
             int hideThresholdPercent,
             boolean showOnlyInAppList
     ) {
+        return evaluate(
+                windows,
+                displayWidth,
+                displayHeight,
+                homePackages,
+                homeComponents,
+                foreground,
+                eventPackage,
+                eventClass,
+                ownPackage,
+                hideThresholdPercent,
+                showOnlyInAppList,
+                false
+        );
+    }
+
+    static Decision evaluate(
+            List<WindowObservation> windows,
+            int displayWidth,
+            int displayHeight,
+            Set<String> homePackages,
+            Set<String> homeComponents,
+            ForegroundEventTracker.VisibleActivity foreground,
+            String eventPackage,
+            String eventClass,
+            String ownPackage,
+            int hideThresholdPercent,
+            boolean showOnlyInAppList,
+            boolean ignoreUnidentifiedWindow
+    ) {
         if (windows == null || windows.isEmpty()
                 || displayWidth <= 0 || displayHeight <= 0
                 || homePackages == null || homePackages.isEmpty()) {
@@ -84,7 +114,7 @@ final class WindowVisibilityPolicy {
         for (WindowObservation window : windows) {
             if (window != null
                     && (window.active || window.focused)
-                    && isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
+                    && isPassthroughWindow(window, foregroundPackage, foregroundClass, ignoreUnidentifiedWindow)) {
                 passthroughForeground = true;
                 break;
             }
@@ -112,7 +142,7 @@ final class WindowVisibilityPolicy {
                     if (window != null
                             && window.type == AccessibilityWindowInfo.TYPE_APPLICATION
                             && !window.packageName.isEmpty()
-                            && !isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
+                            && !isPassthroughWindow(window, foregroundPackage, foregroundClass, ignoreUnidentifiedWindow)) {
                         return Decision.HOME_HIDDEN;
                     }
                 }
@@ -122,7 +152,7 @@ final class WindowVisibilityPolicy {
             for (WindowObservation window : windows) {
                 if (window == null
                         || LauncherAllAppsViewDetector.isLauncherPackage(window.packageName)
-                        || isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
+                        || isPassthroughWindow(window, foregroundPackage, foregroundClass, ignoreUnidentifiedWindow)) {
                     continue;
                 }
                 boolean applicationWindow = window.type == AccessibilityWindowInfo.TYPE_APPLICATION;
@@ -199,7 +229,7 @@ final class WindowVisibilityPolicy {
             boolean ownPassiveOverlay = ownPackage.equals(window.packageName)
                     && !applicationWindow && !window.active && !window.focused;
             if (ownPassiveOverlay
-                    || isPassthroughWindow(window, foregroundPackage, foregroundClass)) {
+                    || isPassthroughWindow(window, foregroundPackage, foregroundClass, ignoreUnidentifiedWindow)) {
                 continue;
             }
             if (applicationWindow && !window.packageName.isEmpty()) {
@@ -265,11 +295,23 @@ final class WindowVisibilityPolicy {
         return Decision.UNKNOWN;
     }
 
+    static boolean isUnidentifiedWindow(WindowObservation window) {
+        return window != null && window.type == AccessibilityWindowInfo.TYPE_APPLICATION
+                && (window.active || window.focused)
+                && (window.packageName.isEmpty()
+                || (HeadUnitWindowRules.mayHostPassthroughWindow(window.packageName)
+                && (window.className.isEmpty() || window.className.startsWith("android."))));
+    }
+
     private static boolean isPassthroughWindow(
             WindowObservation window,
             String foregroundPackage,
-            String foregroundClass
+            String foregroundClass,
+            boolean ignoreUnidentifiedWindow
     ) {
+        if (ignoreUnidentifiedWindow && isUnidentifiedWindow(window)) {
+            return true;
+        }
         if (HeadUnitWindowRules.isPassthroughWindow(window.packageName, window.className)) {
             return true;
         }

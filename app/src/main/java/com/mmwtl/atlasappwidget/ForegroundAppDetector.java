@@ -32,6 +32,7 @@ final class ForegroundAppDetector {
     private final ForegroundEventTracker eventTracker = new ForegroundEventTracker();
     private long lastHomeRefreshTime;
     private long lastQueryTime;
+    private final WindowHideRecheck hideRecheck = new WindowHideRecheck();
     private Boolean lastDecisiveHomeVisible;
     private boolean lastDecisiveShowOnlyInAppList;
 
@@ -164,6 +165,30 @@ final class ForegroundAppDetector {
     private WindowVisibilityPolicy.Decision evaluateAccessibilitySnapshot(
             AccessibilityWindowState.Snapshot windowState
     ) {
+        boolean showOnlyInAppList = prefs.getBoolean(Prefs.KEY_SHOW_ONLY_IN_APP_LIST, false);
+        WindowVisibilityPolicy.Decision decision = evaluateWindows(windowState, showOnlyInAppList, false);
+        if (decision == WindowVisibilityPolicy.Decision.HOME_HIDDEN
+                && Boolean.TRUE.equals(lastDecisiveHomeVisible)
+                && lastDecisiveShowOnlyInAppList == showOnlyInAppList
+                && windowState.windows.stream().anyMatch(WindowVisibilityPolicy::isUnidentifiedWindow)) {
+            WindowVisibilityPolicy.Decision underlying = evaluateWindows(windowState, showOnlyInAppList, true);
+            if (underlying == WindowVisibilityPolicy.Decision.HOME_VISIBLE
+                    || underlying == WindowVisibilityPolicy.Decision.PRESERVE_CURRENT) {
+                if (hideRecheck.awaitFreshRead(windowState.updatedAtElapsedRealtime,
+                        SystemClock.elapsedRealtime(), windowState.requestRecheck)) {
+                    return WindowVisibilityPolicy.Decision.PRESERVE_CURRENT;
+                }
+            }
+        }
+        hideRecheck.reset();
+        return decision;
+    }
+
+    private WindowVisibilityPolicy.Decision evaluateWindows(
+            AccessibilityWindowState.Snapshot windowState,
+            boolean showOnlyInAppList,
+            boolean ignoreUnidentifiedWindow
+    ) {
         return WindowVisibilityPolicy.evaluate(
                 windowState.windows,
                 windowState.displayWidth,
@@ -175,7 +200,8 @@ final class ForegroundAppDetector {
                 windowState.eventClass,
                 context.getPackageName(),
                 prefs.freeformHideThresholdPercent(),
-                prefs.getBoolean(Prefs.KEY_SHOW_ONLY_IN_APP_LIST, false)
+                showOnlyInAppList,
+                ignoreUnidentifiedWindow
         );
     }
 

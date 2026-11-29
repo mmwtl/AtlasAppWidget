@@ -21,6 +21,45 @@ public final class WindowVisibilityPolicyTest {
     );
 
     @Test
+    public void onlyAnUnidentifiedForegroundWindowCanDelayHiding() {
+        WindowObservation anonymous = window("", "", true, true, 0, 0, WIDTH, HEIGHT, 4);
+        WindowObservation genericJarvis = window("org.jarvis", "android.widget.FrameLayout",
+                true, true, 0, 0, WIDTH, HEIGHT, 4);
+        WindowObservation settings = window("com.android.settings", "Settings", false, false,
+                0, 0, WIDTH, HEIGHT, 3);
+        for (WindowObservation unknown : List.of(anonymous, genericJarvis)) {
+            assertDecision(WindowVisibilityPolicy.Decision.HOME_HIDDEN,
+                    List.of(unknown), null, "", "");
+            assertEquals(WindowVisibilityPolicy.Decision.PRESERVE_CURRENT,
+                    WindowVisibilityPolicy.evaluate(List.of(unknown), WIDTH, HEIGHT, HOME_PACKAGES,
+                            HOME_COMPONENTS, null, "", "", "own", 85, false, true));
+            assertEquals(WindowVisibilityPolicy.Decision.HOME_HIDDEN,
+                    WindowVisibilityPolicy.evaluate(List.of(unknown, settings), WIDTH, HEIGHT,
+                            HOME_PACKAGES, HOME_COMPONENTS, null, "", "", "own", 85, false, true));
+        }
+        assertFalse(WindowVisibilityPolicy.isUnidentifiedWindow(window("org.jarvis",
+                "org.jarvis.MainActivity", true, true, 0, 0, WIDTH, HEIGHT, 4)));
+        assertFalse(WindowVisibilityPolicy.isUnidentifiedWindow(window("maps",
+                "android.widget.FrameLayout", true, true, 0, 0, WIDTH, HEIGHT, 4)));
+    }
+
+    @Test
+    public void repeatedPollsDoNotRestartTheDelayOrConfirmAnOldSnapshot() {
+        WindowHideRecheck recheck = new WindowHideRecheck();
+        int[] requests = {0};
+        Runnable refresh = () -> requests[0]++;
+        assertTrue(recheck.awaitFreshRead(100, 110, refresh));
+        assertTrue(recheck.awaitFreshRead(140, 250, refresh));
+        assertTrue(recheck.awaitFreshRead(140, 315, refresh));
+        assertFalse(recheck.awaitFreshRead(311, 320, refresh));
+        assertEquals(1, requests[0]);
+        recheck.reset();
+        assertTrue(recheck.awaitFreshRead(400, 400, refresh));
+        assertFalse(recheck.awaitFreshRead(400, 3000, refresh));
+        assertEquals(2, requests[0]);
+    }
+
+    @Test
     public void homeWithFocusedFreeformWindowRemainsVisible() {
         assertDecision(
                 WindowVisibilityPolicy.Decision.HOME_VISIBLE,

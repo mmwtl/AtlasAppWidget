@@ -3,7 +3,6 @@ package com.mmwtl.atlasappwidget;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.ComponentName;
 import android.content.Context;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.accessibility.AccessibilityManager;
 
@@ -27,7 +26,9 @@ final class AccessibilityWindowState {
             int displayWidth,
             int displayHeight,
             String eventPackage,
-            String eventClass
+            String eventClass,
+            long readStartedAt,
+            Runnable requestRecheck
     ) {
         current = new Snapshot(
                 true,
@@ -36,7 +37,8 @@ final class AccessibilityWindowState {
                 displayHeight,
                 value(eventPackage),
                 value(eventClass),
-                SystemClock.elapsedRealtime()
+                readStartedAt,
+                requestRecheck
         );
     }
 
@@ -132,6 +134,7 @@ final class AccessibilityWindowState {
         final String eventPackage;
         final String eventClass;
         final long updatedAtElapsedRealtime;
+        final Runnable requestRecheck;
 
         Snapshot(
                 boolean available,
@@ -140,7 +143,8 @@ final class AccessibilityWindowState {
                 int displayHeight,
                 String eventPackage,
                 String eventClass,
-                long updatedAtElapsedRealtime
+                long updatedAtElapsedRealtime,
+                Runnable requestRecheck
         ) {
             this.available = available;
             this.windows = windows;
@@ -149,10 +153,11 @@ final class AccessibilityWindowState {
             this.eventPackage = eventPackage;
             this.eventClass = eventClass;
             this.updatedAtElapsedRealtime = updatedAtElapsedRealtime;
+            this.requestRecheck = requestRecheck;
         }
 
         static Snapshot unavailable() {
-            return new Snapshot(false, Collections.emptyList(), 0, 0, "", "", 0L);
+            return new Snapshot(false, Collections.emptyList(), 0, 0, "", "", 0L, null);
         }
     }
 }
