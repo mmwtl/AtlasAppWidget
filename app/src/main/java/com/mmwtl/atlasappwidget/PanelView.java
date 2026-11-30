@@ -168,7 +168,7 @@ final class PanelView extends LinearLayout {
         setPadding(contentInset, contentInset, contentInset, contentInset);
 
         int background = Color.argb(
-                Math.max(0, Math.min(255, config.backgroundAlpha)),
+                config.effectiveBackgroundAlpha(true),
                 Color.red(config.overlayBackgroundColor()),
                 Color.green(config.overlayBackgroundColor()),
                 Color.blue(config.overlayBackgroundColor())
@@ -185,9 +185,12 @@ final class PanelView extends LinearLayout {
             int strokeAlpha = Math.max(0, Math.min(255, config.backgroundStrokeAlpha));
             int strokeColor = Color.argb(
                     strokeAlpha,
-                    Color.red(PanelConfig.stroke(config.backgroundStrokeColor)),
-                    Color.green(PanelConfig.stroke(config.backgroundStrokeColor)),
-                    Color.blue(PanelConfig.stroke(config.backgroundStrokeColor))
+                    Color.red(PanelConfig.stroke(config.backgroundStrokeColor, true,
+                            config.colorTheme)),
+                    Color.green(PanelConfig.stroke(config.backgroundStrokeColor, true,
+                            config.colorTheme)),
+                    Color.blue(PanelConfig.stroke(config.backgroundStrokeColor, true,
+                            config.colorTheme))
             );
             float outlineRadius = panelRadius == 0 ? 0 : panelRadius + outlineInset;
             GradientDrawable outline = Ui.rounded(Color.TRANSPARENT, outlineRadius);
@@ -197,6 +200,10 @@ final class PanelView extends LinearLayout {
             layers.setLayerInset(1, outlineInset, outlineInset, outlineInset, outlineInset);
             setBackground(layers);
         } else {
+            int themeStroke = config.themeStrokeArgb(true);
+            if (themeStroke != 0) {
+                backgroundDrawable.setStroke(Math.max(1, Ui.dp(context, 1)), themeStroke);
+            }
             setBackground(backgroundDrawable);
         }
 
@@ -604,7 +611,7 @@ final class PanelView extends LinearLayout {
             int index
     ) {
         FrameLayout mask = iconMask(config, iconSize,
-                PLACEHOLDER_COLORS[index % PLACEHOLDER_COLORS.length]);
+                config.colorTheme.palette(true).accent);
         FrameLayout.LayoutParams maskParams = iconLayoutParams(config, iconSize, iconAreaHeight);
         cell.addView(mask, maskParams);
         TextView dot = Ui.heading(getContext(), "•", 28);

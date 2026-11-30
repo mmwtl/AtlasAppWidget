@@ -39,6 +39,12 @@ final class SettingsBackup {
         List<Map<String, Object>> widgetProfiles = List.of();
         /** Climate transitions of shortcuts that only widget profiles show. */
         List<String> widgetClimateComponents = List.of();
+        /** Whether colour theme and widget opacity sync with AtlasLauncher. */
+        boolean themeSyncLauncher = true;
+        /** Selected local colour theme, {@link AtlasTheme#ATLAS} in older backups. */
+        AtlasTheme colorTheme = AtlasTheme.ATLAS;
+        /** Whether background opacity is taken from AtlasLauncher when sync is active. */
+        boolean syncOpacity = true;
         final boolean autoStart;
         final boolean showOnlyInAppList;
         final int appUiScaleTenths;
@@ -449,6 +455,9 @@ final class SettingsBackup {
                         prefs.getInt(Prefs.KEY_DAY_BACKGROUND_STROKE_COLOR,
                                 PanelConfig.THEME_COLOR)));
         data.widgetProfiles = prefs.widgetProfiles();
+        data.themeSyncLauncher = prefs.themeSyncLauncher();
+        data.colorTheme = prefs.colorTheme();
+        data.syncOpacity = prefs.syncOpacity();
         List<String> widgetClimate = new ArrayList<>(prefs.climateTransitionComponents());
         widgetClimate.removeAll(climateComponents);
         data.widgetClimateComponents = widgetClimate;
@@ -604,7 +613,10 @@ final class SettingsBackup {
                 widgetProfiles.put(profile == null ? JSONObject.NULL : new JSONObject(profile));
             }
             settings.put("widgetProfiles", widgetProfiles)
-                    .put("widgetClimateComponents", new JSONArray(data.widgetClimateComponents));
+                    .put("widgetClimateComponents", new JSONArray(data.widgetClimateComponents))
+                    .put("themeSyncLauncher", data.themeSyncLauncher)
+                    .put("colorTheme", data.colorTheme.id)
+                    .put("syncOpacity", data.syncOpacity);
             root.put("settings", settings);
             String encoded = root.toString(2) + '\n';
             if (encoded.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES) {
@@ -802,6 +814,18 @@ final class SettingsBackup {
                 data.widgetProfiles = decodeWidgetProfiles(settings);
                 data.widgetClimateComponents = decodeWidgetClimate(settings);
             }
+            if (settings.has("themeSyncLauncher")) {
+                data.themeSyncLauncher = requireBoolean(settings,
+                        "themeSyncLauncher", "settings.themeSyncLauncher");
+            }
+            if (settings.has("colorTheme")) {
+                data.colorTheme = AtlasTheme.fromId(requireString(settings,
+                        "colorTheme", "settings.colorTheme"));
+            }
+            if (settings.has("syncOpacity")) {
+                data.syncOpacity = requireBoolean(settings,
+                        "syncOpacity", "settings.syncOpacity");
+            }
             return data;
         } catch (JSONException error) {
             throw invalid("Повреждённый JSON настроек", error);
@@ -824,8 +848,9 @@ final class SettingsBackup {
             for (Iterator<String> keys = profile.keys(); keys.hasNext(); ) {
                 String key = keys.next();
                 Object value = profile.get(key);
-                boolean selectedKey = Prefs.KEY_SELECTED_COMPONENTS.equals(key);
-                if (Prefs.isProfileKey(key) && (selectedKey ? value instanceof String
+                boolean stringKey = Prefs.KEY_SELECTED_COMPONENTS.equals(key)
+                        || Prefs.KEY_COLOR_THEME.equals(key);
+                if (Prefs.isProfileKey(key) && (stringKey ? value instanceof String
                         : value instanceof Integer || value instanceof Boolean)) {
                     values.put(key, value);
                 }

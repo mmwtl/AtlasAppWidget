@@ -18,6 +18,8 @@
         android:required="false" />
 
     <queries>
+        <package android:name="com.geely.atlaslauncher" />
+        <provider android:authorities="com.geely.atlaslauncher.theme" />
         <package android:name="com.salat.gbinder" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -146,6 +148,14 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/window_accessibility_service" />
         </service>
+
+        <receiver
+            android:name=".ThemeSyncReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.geely.atlaslauncher.action.THEME_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name=".BootReceiver"

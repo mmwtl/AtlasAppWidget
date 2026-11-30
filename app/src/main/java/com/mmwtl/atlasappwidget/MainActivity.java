@@ -133,6 +133,15 @@ public final class MainActivity extends ScaledActivity
     private TextView colorsDaySegment;
     private TextView colorsNightSegment;
     private TextView colorsHint;
+    private Switch themeSyncSwitch;
+    private Switch syncOpacitySwitch;
+    private TextView themeSyncStatusView;
+    private TextView opacitySyncedHintView;
+    private SeekBar backgroundAlphaSlider;
+    private LinearLayout themeModesRow;
+    private TextView themeModeHint;
+    private LinearLayout localColorThemeSection;
+    private final LinearLayout[] colorThemeRows = new LinearLayout[AtlasTheme.values().length];
     private final TextView[] themeSegments = new TextView[3];
     /** The widget mode whose colors the settings edit and the preview shows; not stored. */
     private boolean editNight;
@@ -214,6 +223,7 @@ public final class MainActivity extends ScaledActivity
             return;
         }
         AccessibilityWindowState.setStateListener(accessibilityStateRefresh);
+        LauncherThemeSync.pull(this);
         refreshStatus();
         refreshPositionControls();
         main.removeCallbacks(delayedAccessibilityStatusRefresh);
@@ -477,24 +487,109 @@ public final class MainActivity extends ScaledActivity
     private void buildThemeCard(LinearLayout page) {
         LinearLayout card = Ui.card(this);
         card.addView(Ui.heading(this, R.string.widget_theme_title, 20));
-        TextView hint = Ui.text(this, R.string.widget_theme_hint, 13, Ui.TEXT_SECONDARY);
-        hint.setLineSpacing(0, 1.1f);
-        Ui.topMargin(hint, 6);
-        card.addView(hint);
-        LinearLayout modes = new LinearLayout(this);
-        modes.setOrientation(LinearLayout.HORIZONTAL);
-        Ui.topMargin(modes, 12);
+
+        themeSyncSwitch = new Switch(this);
+        themeSyncSwitch.setText(R.string.theme_sync_launcher);
+        themeSyncSwitch.setTextColor(Ui.TEXT);
+        themeSyncSwitch.setTextSize(15);
+        themeSyncSwitch.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 4));
+        themeSyncSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitch) return;
+            prefs.putThemeSyncLauncher(checked);
+            if (checked) {
+                LauncherThemeSync.pull(this);
+            }
+            onThemeSelectionChanged();
+        });
+        card.addView(themeSyncSwitch);
+
+        syncOpacitySwitch = new Switch(this);
+        syncOpacitySwitch.setText(R.string.theme_sync_opacity);
+        syncOpacitySwitch.setTextColor(Ui.TEXT);
+        syncOpacitySwitch.setTextSize(15);
+        syncOpacitySwitch.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 4));
+        syncOpacitySwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitch) return;
+            prefs.putSyncOpacity(checked);
+            onThemeSelectionChanged();
+        });
+        card.addView(syncOpacitySwitch);
+
+        themeSyncStatusView = Ui.text(this, "", 13, Ui.TEXT_SECONDARY);
+        themeSyncStatusView.setLineSpacing(0, 1.1f);
+        Ui.topMargin(themeSyncStatusView, 6);
+        card.addView(themeSyncStatusView);
+
+        localColorThemeSection = new LinearLayout(this);
+        localColorThemeSection.setOrientation(LinearLayout.VERTICAL);
+        Ui.topMargin(localColorThemeSection, 12);
+        localColorThemeSection.addView(Ui.text(this, getString(R.string.color_theme_title),
+                14, Ui.TEXT_SECONDARY));
+        AtlasTheme[] allThemes = AtlasTheme.values();
+        for (int index = 0; index < allThemes.length; index++) {
+            AtlasTheme theme = allThemes[index];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            int padH = Ui.dp(this, 12);
+            int padV = Ui.dp(this, 10);
+            row.setPadding(padH, padV, padH, padV);
+
+            View swatch = new View(this);
+            swatch.setTag("swatch");
+            LinearLayout.LayoutParams swatchParams = new LinearLayout.LayoutParams(
+                    Ui.dp(this, 24), Ui.dp(this, 24));
+            swatchParams.rightMargin = Ui.dp(this, 12);
+            row.addView(swatch, swatchParams);
+
+            LinearLayout labels = new LinearLayout(this);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            labels.addView(Ui.text(this, getString(theme.titleRes), 15, Ui.TEXT));
+            labels.addView(Ui.text(this, getString(theme.subtitleRes), 12, Ui.TEXT_SECONDARY));
+            row.addView(labels, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            row.setOnClickListener(view -> {
+                prefs.putColorTheme(theme);
+                onThemeSelectionChanged();
+            });
+            Ui.topMargin(row, 8);
+            colorThemeRows[index] = row;
+            localColorThemeSection.addView(row);
+        }
+        card.addView(localColorThemeSection);
+
+        themeModeHint = Ui.text(this, R.string.widget_theme_hint, 13, Ui.TEXT_SECONDARY);
+        themeModeHint.setLineSpacing(0, 1.1f);
+        Ui.topMargin(themeModeHint, 12);
+        card.addView(themeModeHint);
+        widgetOnlyViews.add(themeModeHint);
+
+        themeModesRow = new LinearLayout(this);
+        themeModesRow.setOrientation(LinearLayout.HORIZONTAL);
+        Ui.topMargin(themeModesRow, 12);
         int[] labels = {R.string.widget_theme_auto, R.string.colors_day, R.string.colors_night};
         for (int mode = PanelConfig.THEME_AUTO; mode <= PanelConfig.THEME_NIGHT; mode++) {
             TextView segment = Ui.segment(this, getString(labels[mode]));
             int chosen = mode;
             segment.setOnClickListener(view -> setThemeMode(chosen));
-            Ui.addSegment(modes, segment);
+            Ui.addSegment(themeModesRow, segment);
             themeSegments[mode] = segment;
         }
-        card.addView(modes);
+        card.addView(themeModesRow);
+        widgetOnlyViews.add(themeModesRow);
         page.addView(card);
-        widgetOnlyViews.add(card);
+    }
+
+    private void onThemeSelectionChanged() {
+        PanelConfig config = prefs.panelConfig();
+        if (config.themeMode != PanelConfig.THEME_AUTO) {
+            editNight = config.themeMode == PanelConfig.THEME_NIGHT;
+        }
+        refreshColorButtons();
+        refreshPreviewSoon();
+        AtlasAppWidgetProvider.updateAll(this);
+        OverlayService.refreshTheme(this);
     }
 
     private void setThemeMode(int mode) {
@@ -575,7 +670,76 @@ public final class MainActivity extends ScaledActivity
 
     private void refreshColorButtons() {
         boolean widgetMode = prefs.isWidgetMode();
-        int theme = prefs.panelConfig().themeMode;
+        PanelConfig config = prefs.panelConfig();
+        boolean syncPref = prefs.themeSyncLauncher();
+        boolean launcherAvailable = LauncherThemeSync.isLauncherAvailable(this, prefs);
+        boolean syncActive = syncPref && launcherAvailable;
+
+        if (themeSyncSwitch != null) {
+            updatingSwitch = true;
+            themeSyncSwitch.setChecked(syncPref);
+            syncOpacitySwitch.setChecked(prefs.syncOpacity());
+            syncOpacitySwitch.setEnabled(syncPref);
+            syncOpacitySwitch.setAlpha(syncPref ? 1f : 0.5f);
+            updatingSwitch = false;
+
+            boolean previewNight = !widgetMode || editNight;
+            if (syncActive) {
+                AtlasTheme activeTheme = LauncherThemeSync.resolveTheme(this, prefs);
+                String modeLabel = config.themeMode == PanelConfig.THEME_DAY
+                        ? getString(R.string.colors_day)
+                        : config.themeMode == PanelConfig.THEME_NIGHT
+                        ? getString(R.string.colors_night)
+                        : getString(R.string.widget_theme_auto);
+                int opacity = LauncherThemeSync.resolveOpacityPercent(
+                        this, prefs, previewNight);
+                themeSyncStatusView.setVisibility(View.VISIBLE);
+                themeSyncStatusView.setText(getString(R.string.theme_sync_status,
+                        getString(activeTheme.titleRes), modeLabel, opacity));
+            } else if (syncPref) {
+                themeSyncStatusView.setVisibility(View.VISIBLE);
+                themeSyncStatusView.setText(R.string.theme_sync_missing);
+            } else {
+                themeSyncStatusView.setVisibility(View.GONE);
+            }
+
+            localColorThemeSection.setVisibility(syncActive ? View.GONE : View.VISIBLE);
+            AtlasTheme selected = prefs.colorTheme();
+            AtlasTheme[] allThemes = AtlasTheme.values();
+            for (int index = 0; index < allThemes.length; index++) {
+                AtlasTheme theme = allThemes[index];
+                LinearLayout row = colorThemeRows[index];
+                if (row == null) continue;
+                boolean isSelected = theme == selected;
+                row.setBackground(Ui.rounded(isSelected ? Ui.ACCENT : Ui.SURFACE_RAISED,
+                        Ui.dp(this, 10)));
+                View swatch = row.findViewWithTag("swatch");
+                if (swatch != null) {
+                    swatch.setBackground(Ui.rounded(theme.palette(previewNight).accent,
+                            Ui.dp(this, 12)));
+                }
+            }
+            if (themeModesRow != null && themeModeHint != null) {
+                int modeVisibility = widgetMode && !syncActive ? View.VISIBLE : View.GONE;
+                themeModesRow.setVisibility(modeVisibility);
+                themeModeHint.setVisibility(modeVisibility);
+            }
+        }
+
+        if (opacitySyncedHintView != null && backgroundAlphaSlider != null) {
+            boolean opacitySynced = syncActive && prefs.syncOpacity();
+            if (opacitySynced) {
+                int pct = LauncherThemeSync.resolveOpacityPercent(this, prefs, editedNight());
+                opacitySyncedHintView.setVisibility(View.VISIBLE);
+                opacitySyncedHintView.setText(getString(R.string.opacity_synced_hint, pct));
+            } else {
+                opacitySyncedHintView.setVisibility(View.GONE);
+            }
+            backgroundAlphaSlider.setEnabled(!opacitySynced);
+            backgroundAlphaSlider.setAlpha(opacitySynced ? 0.5f : 1f);
+        }
+
+        int theme = config.themeMode;
         for (int mode = 0; mode < themeSegments.length; mode++) {
             Ui.setSegmentSelected(this, themeSegments[mode], mode == theme);
         }
@@ -584,11 +748,12 @@ public final class MainActivity extends ScaledActivity
         colorsHint.setText(widgetMode ? R.string.colors_widget_hint : R.string.colors_overlay_hint);
         int background = prefs.getInt(editedBackgroundKey(), PanelConfig.THEME_COLOR);
         updateColorButton(backgroundColorButton, getString(R.string.background_color),
-                PanelConfig.surface(background, editedNight()),
+                PanelConfig.surface(background, editedNight(), config.colorTheme),
                 background == PanelConfig.THEME_COLOR);
         int stroke = prefs.getInt(editedStrokeKey(), PanelConfig.THEME_COLOR);
         updateColorButton(backgroundStrokeColorButton, getString(R.string.stroke_color),
-                PanelConfig.stroke(stroke), stroke == PanelConfig.THEME_COLOR);
+                PanelConfig.stroke(stroke, editedNight(), config.colorTheme),
+                stroke == PanelConfig.THEME_COLOR);
         backgroundStrokeColorButton.setVisibility(
                 prefs.getBoolean(Prefs.KEY_BACKGROUND_STROKE_ENABLED, false)
                         ? View.VISIBLE : View.GONE);
@@ -1595,8 +1760,14 @@ public final class MainActivity extends ScaledActivity
                         ? getString(R.string.radius_full)
                         : getString(R.string.dp_value, value),
                 value -> prefs.putInt(Prefs.KEY_PANEL_RADIUS_DP, value));
-        addOpacitySlider(background, getString(R.string.background_opacity), 0,
+        backgroundAlphaSlider = addOpacitySlider(background,
+                getString(R.string.background_opacity), 0,
                 prefs.getInt(Prefs.KEY_BACKGROUND_ALPHA, 235), Prefs.KEY_BACKGROUND_ALPHA);
+        opacitySyncedHintView = Ui.text(this, "", 13, Ui.TEXT_SECONDARY);
+        opacitySyncedHintView.setLineSpacing(0, 1.1f);
+        Ui.topMargin(opacitySyncedHintView, 6);
+        opacitySyncedHintView.setVisibility(View.GONE);
+        background.addView(opacitySyncedHintView);
 
         LinearLayout stroke = collapsible(background, R.string.stroke_title,
                 R.string.stroke_summary, 16, 14);
@@ -1626,7 +1797,7 @@ public final class MainActivity extends ScaledActivity
         void onValue(int value);
     }
 
-    private void addSlider(
+    private SeekBar addSlider(
             LinearLayout parent,
             String label,
             int min,
@@ -1672,12 +1843,13 @@ public final class MainActivity extends ScaledActivity
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         ));
+        return seekBar;
     }
 
     /** Stored as alpha 0–255, moved in steps of 5%; a stored value changes only when moved. */
-    private void addOpacitySlider(LinearLayout parent, String label, int minStep, int alpha,
+    private SeekBar addOpacitySlider(LinearLayout parent, String label, int minStep, int alpha,
             String key) {
-        addSlider(parent, label, minStep, OPACITY_STEPS, opacityStep(alpha),
+        return addSlider(parent, label, minStep, OPACITY_STEPS, opacityStep(alpha),
                 step -> getString(R.string.percent_value, step * 5),
                 step -> prefs.putInt(key, opacityAlpha(step)));
     }

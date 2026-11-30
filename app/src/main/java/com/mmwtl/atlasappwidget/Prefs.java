@@ -84,6 +84,13 @@ final class Prefs {
     static final String KEY_DAY_BACKGROUND_COLOR = "day_background_color";
     static final String KEY_DAY_BACKGROUND_STROKE_COLOR = "day_background_stroke_color";
     static final String KEY_THEME_MODE = "widget_theme_mode";
+    static final String KEY_THEME_SYNC_LAUNCHER = "theme_sync_launcher";
+    static final String KEY_COLOR_THEME = "color_theme";
+    static final String KEY_SYNC_OPACITY = "sync_opacity";
+    private static final String KEY_LAUNCHER_SYNC_THEME_ID = "launcher_sync_theme_id";
+    private static final String KEY_LAUNCHER_SYNC_THEME_MODE = "launcher_sync_theme_mode";
+    private static final String KEY_LAUNCHER_SYNC_WIDGET_OPACITY = "launcher_sync_widget_opacity";
+    private static final String KEY_LAUNCHER_SYNC_KNOWN = "launcher_sync_known";
     static final String KEY_POSITION_X = "position_x";
     static final String KEY_POSITION_Y = "position_y";
     static final String KEY_POSITION_CORNER = "position_corner";
@@ -113,7 +120,8 @@ final class Prefs {
             KEY_BACKGROUND_ALPHA, KEY_BACKGROUND_STROKE_ENABLED, KEY_BACKGROUND_STROKE_WIDTH_DP,
             KEY_BACKGROUND_STROKE_ALPHA, KEY_BACKGROUND_STROKE_COLOR, KEY_PANEL_RADIUS_DP,
             KEY_CONTENT_ALPHA, KEY_DAY_BACKGROUND_COLOR, KEY_DAY_BACKGROUND_STROKE_COLOR,
-            KEY_THEME_MODE, KEY_SELECTED_COMPONENTS);
+            KEY_THEME_MODE, KEY_THEME_SYNC_LAUNCHER, KEY_COLOR_THEME, KEY_SYNC_OPACITY,
+            KEY_SELECTED_COMPONENTS);
 
     private final Context appContext;
     private final SharedPreferences values;
@@ -533,6 +541,86 @@ final class Prefs {
         edit().remove(key).apply();
     }
 
+    Context context() {
+        return appContext;
+    }
+
+    String getString(String key, String fallback) {
+        return values.getString(readKey(key), fallback);
+    }
+
+    void putString(String key, String value) {
+        edit().putString(key, value).apply();
+    }
+
+    boolean themeSyncLauncher() {
+        return getBoolean(KEY_THEME_SYNC_LAUNCHER, true);
+    }
+
+    void putThemeSyncLauncher(boolean enabled) {
+        putBoolean(KEY_THEME_SYNC_LAUNCHER, enabled);
+    }
+
+    AtlasTheme colorTheme() {
+        return AtlasTheme.fromId(getString(KEY_COLOR_THEME, AtlasTheme.ATLAS.id));
+    }
+
+    void putColorTheme(AtlasTheme theme) {
+        putString(KEY_COLOR_THEME, (theme == null ? AtlasTheme.ATLAS : theme).id);
+    }
+
+    boolean syncOpacity() {
+        return getBoolean(KEY_SYNC_OPACITY, true);
+    }
+
+    void putSyncOpacity(boolean enabled) {
+        putBoolean(KEY_SYNC_OPACITY, enabled);
+    }
+
+    boolean saveLauncherSync(String themeId, int themeMode, int widgetOpacity) {
+        String normalizedTheme = AtlasTheme.fromId(themeId).id;
+        int normalizedMode = themeMode >= PanelConfig.THEME_AUTO
+                && themeMode <= PanelConfig.THEME_NIGHT
+                ? themeMode : PanelConfig.THEME_AUTO;
+        int normalizedOpacity = widgetOpacity < 0 ? -1 : Math.min(100, widgetOpacity);
+        boolean changed = !values.getBoolean(KEY_LAUNCHER_SYNC_KNOWN, false)
+                || !normalizedTheme.equals(values.getString(
+                        KEY_LAUNCHER_SYNC_THEME_ID, AtlasTheme.ATLAS.id))
+                || normalizedMode != values.getInt(
+                        KEY_LAUNCHER_SYNC_THEME_MODE, PanelConfig.THEME_AUTO)
+                || normalizedOpacity != values.getInt(
+                        KEY_LAUNCHER_SYNC_WIDGET_OPACITY, -1);
+        if (changed) {
+            values.edit()
+                    .putBoolean(KEY_LAUNCHER_SYNC_KNOWN, true)
+                    .putString(KEY_LAUNCHER_SYNC_THEME_ID, normalizedTheme)
+                    .putInt(KEY_LAUNCHER_SYNC_THEME_MODE, normalizedMode)
+                    .putInt(KEY_LAUNCHER_SYNC_WIDGET_OPACITY, normalizedOpacity)
+                    .apply();
+        }
+        return changed;
+    }
+
+    boolean hasLauncherSync() {
+        return values.getBoolean(KEY_LAUNCHER_SYNC_KNOWN, false);
+    }
+
+    AtlasTheme syncedColorTheme() {
+        return AtlasTheme.fromId(values.getString(
+                KEY_LAUNCHER_SYNC_THEME_ID, AtlasTheme.ATLAS.id));
+    }
+
+    int syncedThemeMode() {
+        int value = values.getInt(KEY_LAUNCHER_SYNC_THEME_MODE, PanelConfig.THEME_AUTO);
+        return value >= PanelConfig.THEME_AUTO && value <= PanelConfig.THEME_NIGHT
+                ? value : PanelConfig.THEME_AUTO;
+    }
+
+    int syncedWidgetOpacity() {
+        int value = values.getInt(KEY_LAUNCHER_SYNC_WIDGET_OPACITY, -1);
+        return value < 0 ? -1 : Math.min(100, value);
+    }
+
     PanelConfig panelConfig() {
         return new PanelConfig(this);
     }
@@ -886,6 +974,9 @@ final class Prefs {
                 .putInt(KEY_DAY_BACKGROUND_COLOR, data.appearance.dayBackgroundColor)
                 .putInt(KEY_DAY_BACKGROUND_STROKE_COLOR,
                         data.appearance.dayBackgroundStrokeColor)
+                .putBoolean(KEY_THEME_SYNC_LAUNCHER, data.themeSyncLauncher)
+                .putString(KEY_COLOR_THEME, data.colorTheme.id)
+                .putBoolean(KEY_SYNC_OPACITY, data.syncOpacity)
                 .putString(KEY_SELECTED_COMPONENTS, selectedJson(data.selectedComponents))
                 .putString(KEY_SHORTCUT_CATALOG, shortcutJson(data.shortcuts))
                 .putString(KEY_CLIMATE_TRANSITION_COMPONENTS,

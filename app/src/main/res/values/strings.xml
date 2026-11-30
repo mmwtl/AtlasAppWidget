@@ -294,4 +294,24 @@
     <string name="donate_open">Открыть ссылку</string>
     <string name="donate_close">Закрыть</string>
     <string name="donate_no_browser">Нет браузера — отсканируйте QR-код телефоном</string>
+    <string name="theme_sync_launcher">Синхронизировать с AtlasLauncher</string>
+    <string name="theme_sync_opacity">Прозрачность фона из лаунчера</string>
+    <string name="theme_sync_status">Активно из AtlasLauncher: %1$s · %2$s · %3$d%%</string>
+    <string name="theme_sync_missing">AtlasLauncher не найден — используется локальная тема.</string>
+    <string name="color_theme_title">Цветовая схема</string>
+    <string name="color_theme_atlas">Atlas (Графит)</string>
+    <string name="color_theme_atlas_desc">Приглушённый серо-голубой акцент на графите</string>
+    <string name="color_theme_cobalt">Обсидиан + Кобальт</string>
+    <string name="color_theme_cobalt_desc">Глубокая база и чистый синий акцент</string>
+    <string name="color_theme_amber">Антрацит + Янтарь</string>
+    <string name="color_theme_amber_desc">Тёплая палитра в духе салона автомобиля</string>
+    <string name="color_theme_titanium">Титан (Монохром)</string>
+    <string name="color_theme_titanium_desc">Строгий нейтрал без цветных акцентов</string>
+    <string name="color_theme_teal">Сланец + Бирюза</string>
+    <string name="color_theme_teal_desc">Спокойный холодный оттенок для дня и ночи</string>
+    <string name="color_theme_champagne">Карбон + Шампань</string>
+    <string name="color_theme_champagne_desc">Сдержанный тёплый акцент на тёмной базе</string>
+    <string name="color_theme_glass">Тонированное стекло</string>
+    <string name="color_theme_glass_desc">Полупрозрачные карточки с тонким светлым контуром</string>
+    <string name="opacity_synced_hint">Сейчас используется прозрачность из AtlasLauncher (%1$d%%). Отключите синхронизацию прозрачности в блоке «Тема», чтобы задавать её здесь вручную.</string>
 </resources>

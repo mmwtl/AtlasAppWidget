@@ -149,4 +149,40 @@ public final class ThemeColorsTest {
         return context.createDeviceProtectedStorageContext()
                 .getSharedPreferences("atlas_app_widget_settings", Context.MODE_PRIVATE).edit();
     }
+
+    @Test public void nonAtlasThemeResolvesSurfacesStrokesAndYieldsToCustomColor() {
+        Prefs prefs = new Prefs(context);
+        prefs.putThemeSyncLauncher(false);
+        prefs.putColorTheme(AtlasTheme.COBALT);
+
+        PanelConfig config = prefs.panelConfig();
+        assertEquals(AtlasTheme.COBALT.day.card, config.widgetBackground(false));
+        assertEquals(AtlasTheme.COBALT.night.card, config.widgetBackground(true));
+        assertEquals(AtlasTheme.COBALT.night.card, config.overlayBackgroundColor());
+        assertEquals((AtlasTheme.COBALT.night.strokeAlpha << 24)
+                | (AtlasTheme.COBALT.night.stroke & 0x00FFFFFF), config.themeStrokeArgb(true));
+
+        prefs.putInt(Prefs.KEY_BACKGROUND_COLOR, 0xFF102030);
+        assertEquals(0xFF102030, prefs.panelConfig().overlayBackgroundColor());
+        assertEquals(0xFF102030, prefs.panelConfig().widgetBackground(true));
+    }
+
+    @Test public void launcherThemeSyncBroadcastDrivesThemeModeAndOpacity() {
+        Prefs prefs = new Prefs(context);
+        prefs.putThemeSyncLauncher(true);
+        prefs.putSyncOpacity(true);
+        android.content.Intent intent = new android.content.Intent(
+                LauncherThemeSync.ACTION_THEME_CHANGED)
+                .putExtra("theme_id", "glass")
+                .putExtra("theme_mode", PanelConfig.THEME_NIGHT)
+                .putExtra("widget_opacity", 60);
+        assertTrue(LauncherThemeSync.onBroadcast(context, intent));
+
+        PanelConfig config = prefs.panelConfig();
+        assertEquals(AtlasTheme.GLASS, config.colorTheme);
+        assertEquals(PanelConfig.THEME_NIGHT, config.themeMode);
+        assertTrue(config.syncedOpacity);
+        assertEquals(Math.round(60 * 255f / 100f), config.effectiveBackgroundAlpha(true));
+        assertEquals(0, config.themeStrokeArgb(true) == 0 ? -1 : 0);
+    }
 }

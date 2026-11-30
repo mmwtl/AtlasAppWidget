@@ -212,13 +212,15 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_empty, PendingIntent.getActivity(context,
                 widgetId, settings, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         PanelConfig config = prefs.panelConfig();
-        if (config.fixedTheme()) {
-            // The layout's colors follow the host's mode; a fixed theme sets its own.
-            boolean night = config.themeMode == PanelConfig.THEME_NIGHT;
-            views.setInt(R.id.widget_empty, "setBackgroundColor",
-                    night ? PanelConfig.NIGHT_SURFACE : PanelConfig.DAY_SURFACE);
-            views.setTextColor(R.id.widget_empty_text,
-                    night ? PanelConfig.NIGHT_TEXT : PanelConfig.DAY_TEXT);
+        if (config.fixedTheme() || config.colorTheme != AtlasTheme.ATLAS) {
+            // The layout's colors follow the host's mode; a fixed or themed panel sets its own.
+            boolean night = config.fixedTheme()
+                    ? config.themeMode == PanelConfig.THEME_NIGHT
+                    : (context.getResources().getConfiguration().uiMode
+                            & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            AtlasTheme.Palette palette = config.colorTheme.palette(night);
+            views.setInt(R.id.widget_empty, "setBackgroundColor", palette.card);
+            views.setTextColor(R.id.widget_empty_text, palette.text);
         }
         return views;
     }
@@ -392,33 +394,43 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         int nightBackground = config.widgetBackground(true);
         int dayStroke = config.widgetStroke(false);
         int nightStroke = config.widgetStroke(true);
+        int dayThemeStroke = config.themeStrokeArgb(false);
+        int nightThemeStroke = config.themeStrokeArgb(true);
+        boolean hasThemeSurfaceOrStroke = config.colorTheme != AtlasTheme.ATLAS
+                || config.syncedOpacity || dayThemeStroke != 0 || nightThemeStroke != 0;
         boolean dayColors = dayBackground != nightBackground
-                || config.backgroundStrokeEnabled && dayStroke != nightStroke;
-        boolean themed = !dayColors && nightBackground == PanelConfig.THEME_COLOR;
+                || config.backgroundStrokeEnabled && dayStroke != nightStroke
+                || (hasThemeSurfaceOrStroke && !config.fixedTheme());
+        boolean themed = !dayColors && !hasThemeSurfaceOrStroke
+                && nightBackground == PanelConfig.THEME_COLOR;
         PanelConfig.TextMode text = config.textMode();
         boolean inverseText = text == PanelConfig.TextMode.INVERSE;
-        int fill = withBackgroundAlpha(config, nightBackground);
+        boolean fixedNight = config.themeMode != PanelConfig.THEME_DAY;
+        int fill = withBackgroundAlpha(config, nightBackground, fixedNight);
         if (dayColors) {
             // Both panels are drawn whole; the host shows the one for the current theme.
             background.setImageViewBitmap(R.id.widget_background_day, background(context, config,
                     widthDp, heightDp, withBackgroundAlpha(config,
-                            PanelConfig.surface(dayBackground, false)),
-                    PanelConfig.stroke(dayStroke)));
+                            PanelConfig.surface(dayBackground, false, config.colorTheme), false),
+                    PanelConfig.stroke(dayStroke, false, config.colorTheme), dayThemeStroke));
             background.setImageViewBitmap(R.id.widget_background_night, background(context, config,
                     widthDp, heightDp, withBackgroundAlpha(config,
-                            PanelConfig.surface(nightBackground, true)),
-                    PanelConfig.stroke(nightStroke)));
+                            PanelConfig.surface(nightBackground, true, config.colorTheme), true),
+                    PanelConfig.stroke(nightStroke, true, config.colorTheme), nightThemeStroke));
         }
         if (themed) {
             // The host tints this white shape with the day or night surface color.
             background.setImageViewBitmap(R.id.widget_background_themed, background(context, config,
-                    widthDp, heightDp, fill | 0x00FFFFFF, Color.TRANSPARENT));
+                    widthDp, heightDp, fill | 0x00FFFFFF, Color.TRANSPARENT, 0));
         }
-        boolean fixedBackground = !dayColors && (!themed || config.backgroundStrokeEnabled);
+        int fixedThemeStroke = config.themeStrokeArgb(fixedNight);
+        boolean fixedBackground = !dayColors && (!themed || config.backgroundStrokeEnabled
+                || fixedThemeStroke != 0);
         if (fixedBackground) {
             background.setImageViewBitmap(R.id.widget_background, background(context, config,
                     widthDp, heightDp, themed ? Color.TRANSPARENT : fill,
-                    PanelConfig.stroke(nightStroke)));
+                    PanelConfig.stroke(nightStroke, fixedNight, config.colorTheme),
+                    fixedThemeStroke));
         }
         background.setViewVisibility(R.id.widget_background_day,
                 dayColors ? View.VISIBLE : View.GONE);
@@ -576,14 +588,15 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
                 baseline, paint);
     }
 
-    private static int withBackgroundAlpha(PanelConfig config, int color) {
-        return (color & 0x00FFFFFF) | (Math.max(0, Math.min(255, config.backgroundAlpha)) << 24);
+    private static int withBackgroundAlpha(PanelConfig config, int color, boolean night) {
+        return (color & 0x00FFFFFF) | (config.effectiveBackgroundAlpha(night) << 24);
     }
 
-    /** Draws the panel shape, with the stroke in {@code strokeColor} when the stroke is on. */
+    /** Draws the panel shape, with the user or theme stroke when enabled. */
     private static Bitmap background(Context context, PanelConfig config,
-            int widthDp, int heightDp, int fill, int strokeColor) {
+            int widthDp, int heightDp, int fill, int strokeColor, int themeStrokeArgb) {
         boolean stroke = config.backgroundStrokeEnabled && strokeColor != Color.TRANSPARENT;
+        boolean themeStroke = !stroke && themeStrokeArgb != 0 && Color.alpha(themeStrokeArgb) > 0;
         int requestedWidth = Math.max(1, dp(context, widthDp));
         int requestedHeight = Math.max(1, dp(context, heightDp));
         float scale = Math.min(1f, 512f / Math.max(requestedWidth, requestedHeight));
@@ -598,12 +611,15 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         RectF rect = new RectF(0, 0, width, height);
         paint.setColor(fill);
         canvas.drawRoundRect(rect, radius, radius, paint);
-        if (stroke) {
-            float strokeWidth = Math.max(1f, dp(context, config.backgroundStrokeWidthDp) * scale);
+        if (stroke || themeStroke) {
+            float strokeWidth = Math.max(1f,
+                    dp(context, stroke ? config.backgroundStrokeWidthDp : 1) * scale);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(strokeWidth);
-            paint.setColor((strokeColor & 0x00FFFFFF)
-                    | (Math.max(0, Math.min(255, config.backgroundStrokeAlpha)) << 24));
+            paint.setColor(stroke
+                    ? ((strokeColor & 0x00FFFFFF)
+                            | (Math.max(0, Math.min(255, config.backgroundStrokeAlpha)) << 24))
+                    : themeStrokeArgb);
             rect.inset(strokeWidth / 2f, strokeWidth / 2f);
             canvas.drawRoundRect(rect, Math.max(0, radius - strokeWidth / 2f),
                     Math.max(0, radius - strokeWidth / 2f), paint);

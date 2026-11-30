@@ -38,6 +38,7 @@ public final class OverlayService extends Service
         implements SharedPreferences.OnSharedPreferenceChangeListener, PanelView.Listener {
     static final String ACTION_START = "com.mmwtl.atlasappwidget.action.START";
     static final String ACTION_STOP = "com.mmwtl.atlasappwidget.action.STOP";
+    static final String ACTION_REFRESH_THEME = "com.mmwtl.atlasappwidget.action.REFRESH_THEME";
 
     private static final String CHANNEL_ID = "atlas_app_widget_service";
     private static final int NOTIFICATION_ID = 2107;
@@ -155,11 +156,20 @@ public final class OverlayService extends Service
         context.startForegroundService(intent);
     }
 
+    static void refreshTheme(android.content.Context context) {
+        OverlayService service = instance;
+        if (service != null && !service.destroyed) {
+            service.handler.removeCallbacks(service.applyPreferenceChanges);
+            service.handler.post(service.applyPreferenceChanges);
+        }
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
         createdAt = SystemClock.elapsedRealtime();
         prefs = new Prefs(this);
+        LauncherThemeSync.pull(this);
         windowManager = getSystemService(WindowManager.class);
         fuelLevelProvider = new FuelLevelProvider(this, prefs);
         systemMetricsSampler = new SystemMetricsSampler(this, fuelLevelProvider);

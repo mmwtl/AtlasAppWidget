@@ -663,4 +663,26 @@ public final class SettingsBackupTest {
                         0xFFF0E6D2,
                         0xFF336699));
     }
+
+    @Test public void colorThemeAndLauncherSyncRoundTripAndDefault() throws Exception {
+        SettingsBackup.Data original = data(14, null, null);
+        original.themeSyncLauncher = false;
+        original.colorTheme = AtlasTheme.AMBER;
+        original.syncOpacity = false;
+
+        String json = SettingsBackup.encode(original, "test");
+        SettingsBackup.Data restored = SettingsBackup.decode(json);
+        assertFalse(restored.themeSyncLauncher);
+        assertEquals(AtlasTheme.AMBER, restored.colorTheme);
+        assertFalse(restored.syncOpacity);
+
+        JSONObject root = new JSONObject(json);
+        root.getJSONObject("settings").remove("themeSyncLauncher");
+        root.getJSONObject("settings").remove("colorTheme");
+        root.getJSONObject("settings").remove("syncOpacity");
+        SettingsBackup.Data legacy = SettingsBackup.decode(root.toString());
+        assertTrue(legacy.themeSyncLauncher);
+        assertEquals(AtlasTheme.ATLAS, legacy.colorTheme);
+        assertTrue(legacy.syncOpacity);
+    }
 }
