@@ -16,8 +16,12 @@ final class LauncherThemeSync {
     static final String ACTION_THEME_CHANGED = "com.geely.atlaslauncher.action.THEME_CHANGED";
 
     private static final String COL_THEME_ID = "theme_id";
+    private static final String COL_THEME_ID_DAY = "theme_id_day";
+    private static final String COL_THEME_ID_NIGHT = "theme_id_night";
     private static final String COL_THEME_MODE = "theme_mode";
     private static final String COL_WIDGET_OPACITY = "widget_opacity";
+    private static final String COL_WIDGET_OPACITY_DAY = "widget_opacity_day";
+    private static final String COL_WIDGET_OPACITY_NIGHT = "widget_opacity_night";
 
     private LauncherThemeSync() {
     }
@@ -30,12 +34,21 @@ final class LauncherThemeSync {
                 return false;
             }
             int idCol = cursor.getColumnIndex(COL_THEME_ID);
+            int dayIdCol = cursor.getColumnIndex(COL_THEME_ID_DAY);
+            int nightIdCol = cursor.getColumnIndex(COL_THEME_ID_NIGHT);
             int modeCol = cursor.getColumnIndex(COL_THEME_MODE);
             int opacityCol = cursor.getColumnIndex(COL_WIDGET_OPACITY);
+            int dayOpacityCol = cursor.getColumnIndex(COL_WIDGET_OPACITY_DAY);
+            int nightOpacityCol = cursor.getColumnIndex(COL_WIDGET_OPACITY_NIGHT);
             String themeId = idCol >= 0 ? cursor.getString(idCol) : AtlasTheme.ATLAS.id;
+            String dayThemeId = dayIdCol >= 0 ? cursor.getString(dayIdCol) : themeId;
+            String nightThemeId = nightIdCol >= 0 ? cursor.getString(nightIdCol) : themeId;
             int mode = modeCol >= 0 ? cursor.getInt(modeCol) : PanelConfig.THEME_AUTO;
             int opacity = opacityCol >= 0 ? cursor.getInt(opacityCol) : -1;
-            return prefs.saveLauncherSync(themeId, mode, opacity);
+            int dayOpacity = dayOpacityCol >= 0 ? cursor.getInt(dayOpacityCol) : opacity;
+            int nightOpacity = nightOpacityCol >= 0 ? cursor.getInt(nightOpacityCol) : opacity;
+            return prefs.saveLauncherSync(themeId, dayThemeId, nightThemeId,
+                    mode, opacity, dayOpacity, nightOpacity);
         } catch (RuntimeException error) {
             return false;
         }
@@ -47,9 +60,18 @@ final class LauncherThemeSync {
         }
         Prefs prefs = new Prefs(context);
         String themeId = intent.getStringExtra(COL_THEME_ID);
+        String dayThemeId = intent.hasExtra(COL_THEME_ID_DAY)
+                ? intent.getStringExtra(COL_THEME_ID_DAY) : themeId;
+        String nightThemeId = intent.hasExtra(COL_THEME_ID_NIGHT)
+                ? intent.getStringExtra(COL_THEME_ID_NIGHT) : themeId;
         int mode = intent.getIntExtra(COL_THEME_MODE, PanelConfig.THEME_AUTO);
         int opacity = intent.getIntExtra(COL_WIDGET_OPACITY, -1);
-        return prefs.saveLauncherSync(themeId, mode, opacity);
+        int dayOpacity = intent.hasExtra(COL_WIDGET_OPACITY_DAY)
+                ? intent.getIntExtra(COL_WIDGET_OPACITY_DAY, -1) : opacity;
+        int nightOpacity = intent.hasExtra(COL_WIDGET_OPACITY_NIGHT)
+                ? intent.getIntExtra(COL_WIDGET_OPACITY_NIGHT, -1) : opacity;
+        return prefs.saveLauncherSync(themeId, dayThemeId, nightThemeId,
+                mode, opacity, dayOpacity, nightOpacity);
     }
 
     static boolean isLauncherAvailable(Context context, Prefs prefs) {
@@ -64,10 +86,17 @@ final class LauncherThemeSync {
     }
 
     static AtlasTheme resolveTheme(Context context, Prefs prefs) {
+        boolean night = (context.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        return resolveTheme(context, prefs, night);
+    }
+
+    static AtlasTheme resolveTheme(Context context, Prefs prefs, boolean night) {
         if (isSyncActive(context, prefs)) {
-            return prefs.syncedColorTheme();
+            return prefs.syncedColorTheme(night);
         }
-        return prefs.colorTheme();
+        return prefs.colorTheme(night);
     }
 
     static int resolveMode(Context context, Prefs prefs) {
@@ -80,11 +109,11 @@ final class LauncherThemeSync {
 
     static int resolveOpacityPercent(Context context, Prefs prefs, boolean night) {
         if (isSyncActive(context, prefs) && prefs.syncOpacity()) {
-            int synced = prefs.syncedWidgetOpacity();
+            int synced = prefs.syncedWidgetOpacity(night);
             if (synced >= 0) {
                 return Math.min(100, synced);
             }
         }
-        return resolveTheme(context, prefs).palette(night).defaultOpacity;
+        return resolveTheme(context, prefs, night).palette(night).defaultOpacity;
     }
 }

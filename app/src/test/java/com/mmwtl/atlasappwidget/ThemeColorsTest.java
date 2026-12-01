@@ -184,5 +184,23 @@ public final class ThemeColorsTest {
         assertTrue(config.syncedOpacity);
         assertEquals(Math.round(60 * 255f / 100f), config.effectiveBackgroundAlpha(true));
         assertEquals(0, config.themeStrokeArgb(true) == 0 ? -1 : 0);
+
+        android.content.Intent split = new android.content.Intent(
+                LauncherThemeSync.ACTION_THEME_CHANGED)
+                .putExtra("theme_id", "glass")
+                .putExtra("theme_id_day", "titanium")
+                .putExtra("theme_id_night", "glass")
+                .putExtra("theme_mode", PanelConfig.THEME_AUTO)
+                .putExtra("widget_opacity", 60)
+                .putExtra("widget_opacity_day", 95)
+                .putExtra("widget_opacity_night", 60);
+        assertTrue(LauncherThemeSync.onBroadcast(context, split));
+        PanelConfig mixed = prefs.panelConfig();
+        assertEquals(AtlasTheme.TITANIUM, mixed.dayColorTheme);
+        assertEquals(AtlasTheme.GLASS, mixed.nightColorTheme);
+        assertEquals(AtlasTheme.TITANIUM.day.card, mixed.widgetBackground(false));
+        assertEquals(AtlasTheme.GLASS.night.card, mixed.widgetBackground(true));
+        assertEquals(Math.round(95 * 255f / 100f), mixed.effectiveBackgroundAlpha(false));
+        assertEquals(Math.round(60 * 255f / 100f), mixed.effectiveBackgroundAlpha(true));
     }
 }

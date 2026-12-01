@@ -43,6 +43,10 @@ final class SettingsBackup {
         boolean themeSyncLauncher = true;
         /** Selected local colour theme, {@link AtlasTheme#ATLAS} in older backups. */
         AtlasTheme colorTheme = AtlasTheme.ATLAS;
+        /** Whether day and night use separate local colour themes. */
+        boolean colorThemeSeparate;
+        AtlasTheme colorThemeDay = AtlasTheme.ATLAS;
+        AtlasTheme colorThemeNight = AtlasTheme.ATLAS;
         /** Whether background opacity is taken from AtlasLauncher when sync is active. */
         boolean syncOpacity = true;
         final boolean autoStart;
@@ -457,6 +461,9 @@ final class SettingsBackup {
         data.widgetProfiles = prefs.widgetProfiles();
         data.themeSyncLauncher = prefs.themeSyncLauncher();
         data.colorTheme = prefs.colorTheme();
+        data.colorThemeSeparate = prefs.colorThemeSeparateDayNight();
+        data.colorThemeDay = prefs.colorTheme(false);
+        data.colorThemeNight = prefs.colorTheme(true);
         data.syncOpacity = prefs.syncOpacity();
         List<String> widgetClimate = new ArrayList<>(prefs.climateTransitionComponents());
         widgetClimate.removeAll(climateComponents);
@@ -616,6 +623,9 @@ final class SettingsBackup {
                     .put("widgetClimateComponents", new JSONArray(data.widgetClimateComponents))
                     .put("themeSyncLauncher", data.themeSyncLauncher)
                     .put("colorTheme", data.colorTheme.id)
+                    .put("colorThemeSeparate", data.colorThemeSeparate)
+                    .put("colorThemeDay", data.colorThemeDay.id)
+                    .put("colorThemeNight", data.colorThemeNight.id)
                     .put("syncOpacity", data.syncOpacity);
             root.put("settings", settings);
             String encoded = root.toString(2) + '\n';
@@ -822,6 +832,18 @@ final class SettingsBackup {
                 data.colorTheme = AtlasTheme.fromId(requireString(settings,
                         "colorTheme", "settings.colorTheme"));
             }
+            if (settings.has("colorThemeSeparate")) {
+                data.colorThemeSeparate = requireBoolean(settings,
+                        "colorThemeSeparate", "settings.colorThemeSeparate");
+            }
+            data.colorThemeDay = settings.has("colorThemeDay")
+                    ? AtlasTheme.fromId(requireString(settings,
+                            "colorThemeDay", "settings.colorThemeDay"))
+                    : data.colorTheme;
+            data.colorThemeNight = settings.has("colorThemeNight")
+                    ? AtlasTheme.fromId(requireString(settings,
+                            "colorThemeNight", "settings.colorThemeNight"))
+                    : data.colorTheme;
             if (settings.has("syncOpacity")) {
                 data.syncOpacity = requireBoolean(settings,
                         "syncOpacity", "settings.syncOpacity");
@@ -849,7 +871,9 @@ final class SettingsBackup {
                 String key = keys.next();
                 Object value = profile.get(key);
                 boolean stringKey = Prefs.KEY_SELECTED_COMPONENTS.equals(key)
-                        || Prefs.KEY_COLOR_THEME.equals(key);
+                        || Prefs.KEY_COLOR_THEME.equals(key)
+                        || Prefs.KEY_COLOR_THEME_DAY.equals(key)
+                        || Prefs.KEY_COLOR_THEME_NIGHT.equals(key);
                 if (Prefs.isProfileKey(key) && (stringKey ? value instanceof String
                         : value instanceof Integer || value instanceof Boolean)) {
                     values.put(key, value);

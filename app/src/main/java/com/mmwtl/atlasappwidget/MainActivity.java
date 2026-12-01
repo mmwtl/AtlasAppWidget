@@ -135,6 +135,11 @@ public final class MainActivity extends ScaledActivity
     private TextView colorsHint;
     private Switch themeSyncSwitch;
     private Switch syncOpacitySwitch;
+    private Switch colorThemeSeparateSwitch;
+    private LinearLayout colorThemeModeRow;
+    private TextView colorThemeDaySegment;
+    private TextView colorThemeNightSegment;
+    private boolean editThemeNight;
     private TextView themeSyncStatusView;
     private TextView opacitySyncedHintView;
     private SeekBar backgroundAlphaSlider;
@@ -525,6 +530,41 @@ public final class MainActivity extends ScaledActivity
         Ui.topMargin(localColorThemeSection, 12);
         localColorThemeSection.addView(Ui.text(this, getString(R.string.color_theme_title),
                 14, Ui.TEXT_SECONDARY));
+
+        editThemeNight = editedNight();
+        colorThemeSeparateSwitch = new Switch(this);
+        colorThemeSeparateSwitch.setText(R.string.theme_separate_day_night);
+        colorThemeSeparateSwitch.setTextColor(Ui.TEXT);
+        colorThemeSeparateSwitch.setTextSize(15);
+        colorThemeSeparateSwitch.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 4));
+        colorThemeSeparateSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingSwitch) return;
+            prefs.putColorThemeSeparateDayNight(checked, editThemeNight);
+            onThemeSelectionChanged();
+        });
+        localColorThemeSection.addView(colorThemeSeparateSwitch);
+
+        colorThemeModeRow = new LinearLayout(this);
+        colorThemeModeRow.setOrientation(LinearLayout.HORIZONTAL);
+        Ui.topMargin(colorThemeModeRow, 8);
+        colorThemeDaySegment = Ui.segment(this, getString(R.string.colors_day));
+        colorThemeNightSegment = Ui.segment(this, getString(R.string.colors_night));
+        colorThemeDaySegment.setOnClickListener(view -> {
+            editThemeNight = false;
+            editNight = false;
+            refreshColorButtons();
+            refreshPreviewSoon();
+        });
+        colorThemeNightSegment.setOnClickListener(view -> {
+            editThemeNight = true;
+            editNight = true;
+            refreshColorButtons();
+            refreshPreviewSoon();
+        });
+        Ui.addSegment(colorThemeModeRow, colorThemeDaySegment);
+        Ui.addSegment(colorThemeModeRow, colorThemeNightSegment);
+        localColorThemeSection.addView(colorThemeModeRow);
+
         AtlasTheme[] allThemes = AtlasTheme.values();
         for (int index = 0; index < allThemes.length; index++) {
             AtlasTheme theme = allThemes[index];
@@ -550,7 +590,11 @@ public final class MainActivity extends ScaledActivity
                     ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             row.setOnClickListener(view -> {
-                prefs.putColorTheme(theme);
+                if (prefs.colorThemeSeparateDayNight()) {
+                    prefs.putColorTheme(theme, editThemeNight);
+                } else {
+                    prefs.putColorTheme(theme);
+                }
                 onThemeSelectionChanged();
             });
             Ui.topMargin(row, 8);
@@ -683,19 +727,38 @@ public final class MainActivity extends ScaledActivity
             syncOpacitySwitch.setAlpha(syncPref ? 1f : 0.5f);
             updatingSwitch = false;
 
-            boolean previewNight = !widgetMode || editNight;
+            boolean separate = prefs.colorThemeSeparateDayNight();
+            if (colorThemeSeparateSwitch != null) {
+                updatingSwitch = true;
+                colorThemeSeparateSwitch.setChecked(separate);
+                updatingSwitch = false;
+            }
+            if (colorThemeModeRow != null) {
+                colorThemeModeRow.setVisibility(separate ? View.VISIBLE : View.GONE);
+                Ui.setSegmentSelected(this, colorThemeDaySegment, !editThemeNight);
+                Ui.setSegmentSelected(this, colorThemeNightSegment, editThemeNight);
+            }
+
+            boolean previewNight = separate ? editThemeNight : (!widgetMode || editNight);
             if (syncActive) {
-                AtlasTheme activeTheme = LauncherThemeSync.resolveTheme(this, prefs);
+                AtlasTheme dayTheme = LauncherThemeSync.resolveTheme(this, prefs, false);
+                AtlasTheme nightTheme = LauncherThemeSync.resolveTheme(this, prefs, true);
                 String modeLabel = config.themeMode == PanelConfig.THEME_DAY
                         ? getString(R.string.colors_day)
                         : config.themeMode == PanelConfig.THEME_NIGHT
                         ? getString(R.string.colors_night)
                         : getString(R.string.widget_theme_auto);
-                int opacity = LauncherThemeSync.resolveOpacityPercent(
-                        this, prefs, previewNight);
+                int dayOpacity = LauncherThemeSync.resolveOpacityPercent(this, prefs, false);
+                int nightOpacity = LauncherThemeSync.resolveOpacityPercent(this, prefs, true);
                 themeSyncStatusView.setVisibility(View.VISIBLE);
-                themeSyncStatusView.setText(getString(R.string.theme_sync_status,
-                        getString(activeTheme.titleRes), modeLabel, opacity));
+                if (dayTheme != nightTheme || dayOpacity != nightOpacity) {
+                    themeSyncStatusView.setText(getString(R.string.theme_sync_status_split,
+                            getString(dayTheme.titleRes), dayOpacity,
+                            getString(nightTheme.titleRes), nightOpacity, modeLabel));
+                } else {
+                    themeSyncStatusView.setText(getString(R.string.theme_sync_status,
+                            getString(nightTheme.titleRes), modeLabel, nightOpacity));
+                }
             } else if (syncPref) {
                 themeSyncStatusView.setVisibility(View.VISIBLE);
                 themeSyncStatusView.setText(R.string.theme_sync_missing);
@@ -704,7 +767,7 @@ public final class MainActivity extends ScaledActivity
             }
 
             localColorThemeSection.setVisibility(syncActive ? View.GONE : View.VISIBLE);
-            AtlasTheme selected = prefs.colorTheme();
+            AtlasTheme selected = prefs.colorTheme(previewNight);
             AtlasTheme[] allThemes = AtlasTheme.values();
             for (int index = 0; index < allThemes.length; index++) {
                 AtlasTheme theme = allThemes[index];
@@ -747,12 +810,13 @@ public final class MainActivity extends ScaledActivity
         Ui.setSegmentSelected(this, colorsNightSegment, editNight);
         colorsHint.setText(widgetMode ? R.string.colors_widget_hint : R.string.colors_overlay_hint);
         int background = prefs.getInt(editedBackgroundKey(), PanelConfig.THEME_COLOR);
+        AtlasTheme editedTheme = config.colorTheme(editedNight());
         updateColorButton(backgroundColorButton, getString(R.string.background_color),
-                PanelConfig.surface(background, editedNight(), config.colorTheme),
+                PanelConfig.surface(background, editedNight(), editedTheme),
                 background == PanelConfig.THEME_COLOR);
         int stroke = prefs.getInt(editedStrokeKey(), PanelConfig.THEME_COLOR);
         updateColorButton(backgroundStrokeColorButton, getString(R.string.stroke_color),
-                PanelConfig.stroke(stroke, editedNight(), config.colorTheme),
+                PanelConfig.stroke(stroke, editedNight(), editedTheme),
                 stroke == PanelConfig.THEME_COLOR);
         backgroundStrokeColorButton.setVisibility(
                 prefs.getBoolean(Prefs.KEY_BACKGROUND_STROKE_ENABLED, false)

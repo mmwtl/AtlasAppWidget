@@ -86,10 +86,17 @@ final class Prefs {
     static final String KEY_THEME_MODE = "widget_theme_mode";
     static final String KEY_THEME_SYNC_LAUNCHER = "theme_sync_launcher";
     static final String KEY_COLOR_THEME = "color_theme";
+    static final String KEY_COLOR_THEME_SEPARATE = "color_theme_separate_day_night";
+    static final String KEY_COLOR_THEME_DAY = "color_theme_day";
+    static final String KEY_COLOR_THEME_NIGHT = "color_theme_night";
     static final String KEY_SYNC_OPACITY = "sync_opacity";
     private static final String KEY_LAUNCHER_SYNC_THEME_ID = "launcher_sync_theme_id";
+    private static final String KEY_LAUNCHER_SYNC_THEME_ID_DAY = "launcher_sync_theme_id_day";
+    private static final String KEY_LAUNCHER_SYNC_THEME_ID_NIGHT = "launcher_sync_theme_id_night";
     private static final String KEY_LAUNCHER_SYNC_THEME_MODE = "launcher_sync_theme_mode";
     private static final String KEY_LAUNCHER_SYNC_WIDGET_OPACITY = "launcher_sync_widget_opacity";
+    private static final String KEY_LAUNCHER_SYNC_WIDGET_OPACITY_DAY = "launcher_sync_widget_opacity_day";
+    private static final String KEY_LAUNCHER_SYNC_WIDGET_OPACITY_NIGHT = "launcher_sync_widget_opacity_night";
     private static final String KEY_LAUNCHER_SYNC_KNOWN = "launcher_sync_known";
     static final String KEY_POSITION_X = "position_x";
     static final String KEY_POSITION_Y = "position_y";
@@ -120,7 +127,8 @@ final class Prefs {
             KEY_BACKGROUND_ALPHA, KEY_BACKGROUND_STROKE_ENABLED, KEY_BACKGROUND_STROKE_WIDTH_DP,
             KEY_BACKGROUND_STROKE_ALPHA, KEY_BACKGROUND_STROKE_COLOR, KEY_PANEL_RADIUS_DP,
             KEY_CONTENT_ALPHA, KEY_DAY_BACKGROUND_COLOR, KEY_DAY_BACKGROUND_STROKE_COLOR,
-            KEY_THEME_MODE, KEY_THEME_SYNC_LAUNCHER, KEY_COLOR_THEME, KEY_SYNC_OPACITY,
+            KEY_THEME_MODE, KEY_THEME_SYNC_LAUNCHER, KEY_COLOR_THEME,
+            KEY_COLOR_THEME_SEPARATE, KEY_COLOR_THEME_DAY, KEY_COLOR_THEME_NIGHT, KEY_SYNC_OPACITY,
             KEY_SELECTED_COMPONENTS);
 
     private final Context appContext;
@@ -565,8 +573,46 @@ final class Prefs {
         return AtlasTheme.fromId(getString(KEY_COLOR_THEME, AtlasTheme.ATLAS.id));
     }
 
+    AtlasTheme colorTheme(boolean night) {
+        String fallback = getString(KEY_COLOR_THEME, AtlasTheme.ATLAS.id);
+        if (colorThemeSeparateDayNight()) {
+            return AtlasTheme.fromId(getString(
+                    night ? KEY_COLOR_THEME_NIGHT : KEY_COLOR_THEME_DAY, fallback));
+        }
+        return AtlasTheme.fromId(fallback);
+    }
+
     void putColorTheme(AtlasTheme theme) {
         putString(KEY_COLOR_THEME, (theme == null ? AtlasTheme.ATLAS : theme).id);
+    }
+
+    void putColorTheme(AtlasTheme theme, boolean night) {
+        String id = (theme == null ? AtlasTheme.ATLAS : theme).id;
+        if (colorThemeSeparateDayNight()) {
+            putString(night ? KEY_COLOR_THEME_NIGHT : KEY_COLOR_THEME_DAY, id);
+        } else {
+            putString(KEY_COLOR_THEME, id);
+        }
+    }
+
+    boolean colorThemeSeparateDayNight() {
+        return getBoolean(KEY_COLOR_THEME_SEPARATE, false);
+    }
+
+    void putColorThemeSeparateDayNight(boolean separate, boolean activeNight) {
+        SharedPreferences.Editor editor = edit().putBoolean(KEY_COLOR_THEME_SEPARATE, separate);
+        if (separate) {
+            String current = colorTheme().id;
+            if (!values.contains(readKey(KEY_COLOR_THEME_DAY))) {
+                editor.putString(KEY_COLOR_THEME_DAY, current);
+            }
+            if (!values.contains(readKey(KEY_COLOR_THEME_NIGHT))) {
+                editor.putString(KEY_COLOR_THEME_NIGHT, current);
+            }
+        } else {
+            editor.putString(KEY_COLOR_THEME, colorTheme(activeNight).id);
+        }
+        editor.apply();
     }
 
     boolean syncOpacity() {
@@ -578,24 +624,46 @@ final class Prefs {
     }
 
     boolean saveLauncherSync(String themeId, int themeMode, int widgetOpacity) {
+        return saveLauncherSync(themeId, themeId, themeId, themeMode,
+                widgetOpacity, widgetOpacity, widgetOpacity);
+    }
+
+    boolean saveLauncherSync(String themeId, String dayThemeId, String nightThemeId,
+            int themeMode, int widgetOpacity, int dayWidgetOpacity, int nightWidgetOpacity) {
         String normalizedTheme = AtlasTheme.fromId(themeId).id;
+        String normalizedDay = AtlasTheme.fromId(dayThemeId != null ? dayThemeId : normalizedTheme).id;
+        String normalizedNight = AtlasTheme.fromId(nightThemeId != null ? nightThemeId : normalizedTheme).id;
         int normalizedMode = themeMode >= PanelConfig.THEME_AUTO
                 && themeMode <= PanelConfig.THEME_NIGHT
                 ? themeMode : PanelConfig.THEME_AUTO;
         int normalizedOpacity = widgetOpacity < 0 ? -1 : Math.min(100, widgetOpacity);
+        int normalizedDayOpacity = dayWidgetOpacity < 0 ? -1 : Math.min(100, dayWidgetOpacity);
+        int normalizedNightOpacity = nightWidgetOpacity < 0 ? -1 : Math.min(100, nightWidgetOpacity);
         boolean changed = !values.getBoolean(KEY_LAUNCHER_SYNC_KNOWN, false)
                 || !normalizedTheme.equals(values.getString(
                         KEY_LAUNCHER_SYNC_THEME_ID, AtlasTheme.ATLAS.id))
+                || !normalizedDay.equals(values.getString(
+                        KEY_LAUNCHER_SYNC_THEME_ID_DAY, AtlasTheme.ATLAS.id))
+                || !normalizedNight.equals(values.getString(
+                        KEY_LAUNCHER_SYNC_THEME_ID_NIGHT, AtlasTheme.ATLAS.id))
                 || normalizedMode != values.getInt(
                         KEY_LAUNCHER_SYNC_THEME_MODE, PanelConfig.THEME_AUTO)
                 || normalizedOpacity != values.getInt(
-                        KEY_LAUNCHER_SYNC_WIDGET_OPACITY, -1);
+                        KEY_LAUNCHER_SYNC_WIDGET_OPACITY, -1)
+                || normalizedDayOpacity != values.getInt(
+                        KEY_LAUNCHER_SYNC_WIDGET_OPACITY_DAY, -2)
+                || normalizedNightOpacity != values.getInt(
+                        KEY_LAUNCHER_SYNC_WIDGET_OPACITY_NIGHT, -2);
         if (changed) {
             values.edit()
                     .putBoolean(KEY_LAUNCHER_SYNC_KNOWN, true)
                     .putString(KEY_LAUNCHER_SYNC_THEME_ID, normalizedTheme)
+                    .putString(KEY_LAUNCHER_SYNC_THEME_ID_DAY, normalizedDay)
+                    .putString(KEY_LAUNCHER_SYNC_THEME_ID_NIGHT, normalizedNight)
                     .putInt(KEY_LAUNCHER_SYNC_THEME_MODE, normalizedMode)
                     .putInt(KEY_LAUNCHER_SYNC_WIDGET_OPACITY, normalizedOpacity)
+                    .putInt(KEY_LAUNCHER_SYNC_WIDGET_OPACITY_DAY, normalizedDayOpacity)
+                    .putInt(KEY_LAUNCHER_SYNC_WIDGET_OPACITY_NIGHT, normalizedNightOpacity)
                     .apply();
         }
         return changed;
@@ -610,6 +678,13 @@ final class Prefs {
                 KEY_LAUNCHER_SYNC_THEME_ID, AtlasTheme.ATLAS.id));
     }
 
+    AtlasTheme syncedColorTheme(boolean night) {
+        String fallback = values.getString(KEY_LAUNCHER_SYNC_THEME_ID, AtlasTheme.ATLAS.id);
+        return AtlasTheme.fromId(values.getString(
+                night ? KEY_LAUNCHER_SYNC_THEME_ID_NIGHT : KEY_LAUNCHER_SYNC_THEME_ID_DAY,
+                fallback));
+    }
+
     int syncedThemeMode() {
         int value = values.getInt(KEY_LAUNCHER_SYNC_THEME_MODE, PanelConfig.THEME_AUTO);
         return value >= PanelConfig.THEME_AUTO && value <= PanelConfig.THEME_NIGHT
@@ -618,6 +693,15 @@ final class Prefs {
 
     int syncedWidgetOpacity() {
         int value = values.getInt(KEY_LAUNCHER_SYNC_WIDGET_OPACITY, -1);
+        return value < 0 ? -1 : Math.min(100, value);
+    }
+
+    int syncedWidgetOpacity(boolean night) {
+        String key = night ? KEY_LAUNCHER_SYNC_WIDGET_OPACITY_NIGHT
+                : KEY_LAUNCHER_SYNC_WIDGET_OPACITY_DAY;
+        int value = values.contains(key)
+                ? values.getInt(key, -1)
+                : values.getInt(KEY_LAUNCHER_SYNC_WIDGET_OPACITY, -1);
         return value < 0 ? -1 : Math.min(100, value);
     }
 
@@ -976,6 +1060,9 @@ final class Prefs {
                         data.appearance.dayBackgroundStrokeColor)
                 .putBoolean(KEY_THEME_SYNC_LAUNCHER, data.themeSyncLauncher)
                 .putString(KEY_COLOR_THEME, data.colorTheme.id)
+                .putBoolean(KEY_COLOR_THEME_SEPARATE, data.colorThemeSeparate)
+                .putString(KEY_COLOR_THEME_DAY, data.colorThemeDay.id)
+                .putString(KEY_COLOR_THEME_NIGHT, data.colorThemeNight.id)
                 .putBoolean(KEY_SYNC_OPACITY, data.syncOpacity)
                 .putString(KEY_SELECTED_COMPONENTS, selectedJson(data.selectedComponents))
                 .putString(KEY_SHORTCUT_CATALOG, shortcutJson(data.shortcuts))

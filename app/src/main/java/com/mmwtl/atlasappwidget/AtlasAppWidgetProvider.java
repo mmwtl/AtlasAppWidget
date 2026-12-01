@@ -212,13 +212,13 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_empty, PendingIntent.getActivity(context,
                 widgetId, settings, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         PanelConfig config = prefs.panelConfig();
-        if (config.fixedTheme() || config.colorTheme != AtlasTheme.ATLAS) {
+        if (config.fixedTheme() || config.hasCustomTheme()) {
             // The layout's colors follow the host's mode; a fixed or themed panel sets its own.
             boolean night = config.fixedTheme()
                     ? config.themeMode == PanelConfig.THEME_NIGHT
                     : (context.getResources().getConfiguration().uiMode
                             & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            AtlasTheme.Palette palette = config.colorTheme.palette(night);
+            AtlasTheme.Palette palette = config.colorTheme(night).palette(night);
             views.setInt(R.id.widget_empty, "setBackgroundColor", palette.card);
             views.setTextColor(R.id.widget_empty_text, palette.text);
         }
@@ -396,7 +396,7 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         int nightStroke = config.widgetStroke(true);
         int dayThemeStroke = config.themeStrokeArgb(false);
         int nightThemeStroke = config.themeStrokeArgb(true);
-        boolean hasThemeSurfaceOrStroke = config.colorTheme != AtlasTheme.ATLAS
+        boolean hasThemeSurfaceOrStroke = config.hasCustomTheme()
                 || config.syncedOpacity || dayThemeStroke != 0 || nightThemeStroke != 0;
         boolean dayColors = dayBackground != nightBackground
                 || config.backgroundStrokeEnabled && dayStroke != nightStroke
@@ -411,12 +411,12 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
             // Both panels are drawn whole; the host shows the one for the current theme.
             background.setImageViewBitmap(R.id.widget_background_day, background(context, config,
                     widthDp, heightDp, withBackgroundAlpha(config,
-                            PanelConfig.surface(dayBackground, false, config.colorTheme), false),
-                    PanelConfig.stroke(dayStroke, false, config.colorTheme), dayThemeStroke));
+                            PanelConfig.surface(dayBackground, false, config.dayColorTheme), false),
+                    PanelConfig.stroke(dayStroke, false, config.dayColorTheme), dayThemeStroke));
             background.setImageViewBitmap(R.id.widget_background_night, background(context, config,
                     widthDp, heightDp, withBackgroundAlpha(config,
-                            PanelConfig.surface(nightBackground, true, config.colorTheme), true),
-                    PanelConfig.stroke(nightStroke, true, config.colorTheme), nightThemeStroke));
+                            PanelConfig.surface(nightBackground, true, config.nightColorTheme), true),
+                    PanelConfig.stroke(nightStroke, true, config.nightColorTheme), nightThemeStroke));
         }
         if (themed) {
             // The host tints this white shape with the day or night surface color.
@@ -427,9 +427,10 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         boolean fixedBackground = !dayColors && (!themed || config.backgroundStrokeEnabled
                 || fixedThemeStroke != 0);
         if (fixedBackground) {
+            AtlasTheme fixedTheme = config.colorTheme(fixedNight);
             background.setImageViewBitmap(R.id.widget_background, background(context, config,
                     widthDp, heightDp, themed ? Color.TRANSPARENT : fill,
-                    PanelConfig.stroke(nightStroke, fixedNight, config.colorTheme),
+                    PanelConfig.stroke(nightStroke, fixedNight, fixedTheme),
                     fixedThemeStroke));
         }
         background.setViewVisibility(R.id.widget_background_day,

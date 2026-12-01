@@ -297,6 +297,8 @@
     <string name="theme_sync_launcher">Синхронизировать с AtlasLauncher</string>
     <string name="theme_sync_opacity">Прозрачность фона из лаунчера</string>
     <string name="theme_sync_status">Активно из AtlasLauncher: %1$s · %2$s · %3$d%%</string>
+    <string name="theme_sync_status_split">Активно из AtlasLauncher: День: %1$s (%2$d%%) · Ночь: %3$s (%4$d%%) · %5$s</string>
+    <string name="theme_separate_day_night">Разные темы для дня и ночи</string>
     <string name="theme_sync_missing">AtlasLauncher не найден — используется локальная тема.</string>
     <string name="color_theme_title">Цветовая схема</string>
     <string name="color_theme_atlas">Atlas (Графит)</string>

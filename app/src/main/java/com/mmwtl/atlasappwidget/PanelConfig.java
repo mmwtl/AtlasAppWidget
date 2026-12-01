@@ -99,9 +99,12 @@ final class PanelConfig {
     final int contentAlpha;
     /** {@link #THEME_AUTO}, {@link #THEME_DAY} or {@link #THEME_NIGHT}; the widget's only. */
     final int themeMode;
+    final AtlasTheme dayColorTheme;
+    final AtlasTheme nightColorTheme;
     final AtlasTheme colorTheme;
     final boolean syncedOpacity;
-    final int syncedOpacityPercent;
+    final int syncedDayOpacityPercent;
+    final int syncedNightOpacityPercent;
 
     PanelConfig(Prefs prefs) {
         showDragHandle = prefs.getBoolean(Prefs.KEY_SHOW_DRAG_HANDLE, true);
@@ -173,11 +176,22 @@ final class PanelConfig {
         dayBackgroundStrokeColor = prefs.getInt(Prefs.KEY_DAY_BACKGROUND_STROKE_COLOR,
                 THEME_COLOR);
         contentAlpha = Math.max(0, Math.min(255, prefs.getInt(Prefs.KEY_CONTENT_ALPHA, 255)));
-        colorTheme = LauncherThemeSync.resolveTheme(prefs.context(), prefs);
+        dayColorTheme = LauncherThemeSync.resolveTheme(prefs.context(), prefs, false);
+        nightColorTheme = LauncherThemeSync.resolveTheme(prefs.context(), prefs, true);
+        colorTheme = nightColorTheme;
         themeMode = LauncherThemeSync.resolveMode(prefs.context(), prefs);
         syncedOpacity = LauncherThemeSync.isSyncActive(prefs.context(), prefs)
                 && prefs.syncOpacity();
-        syncedOpacityPercent = syncedOpacity ? prefs.syncedWidgetOpacity() : -1;
+        syncedDayOpacityPercent = syncedOpacity ? prefs.syncedWidgetOpacity(false) : -1;
+        syncedNightOpacityPercent = syncedOpacity ? prefs.syncedWidgetOpacity(true) : -1;
+    }
+
+    AtlasTheme colorTheme(boolean night) {
+        return night ? nightColorTheme : dayColorTheme;
+    }
+
+    boolean hasCustomTheme() {
+        return dayColorTheme != AtlasTheme.ATLAS || nightColorTheme != AtlasTheme.ATLAS;
     }
 
     boolean fixedTheme() {
@@ -196,17 +210,19 @@ final class PanelConfig {
     int widgetBackground(boolean night) {
         boolean shown = shownNight(night);
         int color = shown ? backgroundColor : dayBackgroundColor;
-        return fixedTheme() || colorTheme != AtlasTheme.ATLAS
-                ? surface(color, shown, colorTheme) : color;
+        AtlasTheme theme = colorTheme(shown);
+        return fixedTheme() || theme != AtlasTheme.ATLAS
+                ? surface(color, shown, theme) : color;
     }
 
     int widgetStroke(boolean night) {
         boolean shown = shownNight(night);
         int color = shown ? backgroundStrokeColor : dayBackgroundStrokeColor;
-        if (color != THEME_COLOR || colorTheme == AtlasTheme.ATLAS) {
+        AtlasTheme theme = colorTheme(shown);
+        if (color != THEME_COLOR || theme == AtlasTheme.ATLAS) {
             return color;
         }
-        return colorTheme.palette(shown).accent;
+        return theme.palette(shown).accent;
     }
 
     /** The color an earlier version stored for what is now left to the theme. */
@@ -243,9 +259,11 @@ final class PanelConfig {
         if (!syncedOpacity) {
             return Math.max(0, Math.min(255, backgroundAlpha));
         }
-        int percent = syncedOpacityPercent >= 0
-                ? syncedOpacityPercent
-                : colorTheme.palette(night).defaultOpacity;
+        boolean shown = shownNight(night);
+        int synced = shown ? syncedNightOpacityPercent : syncedDayOpacityPercent;
+        int percent = synced >= 0
+                ? synced
+                : colorTheme(shown).palette(shown).defaultOpacity;
         return Math.round(Math.max(0, Math.min(100, percent)) * 255f / 100f);
     }
 
@@ -254,7 +272,7 @@ final class PanelConfig {
             return 0;
         }
         boolean shown = shownNight(night);
-        AtlasTheme.Palette palette = colorTheme.palette(shown);
+        AtlasTheme.Palette palette = colorTheme(shown).palette(shown);
         if (palette.strokeAlpha <= 0) {
             return 0;
         }
@@ -265,7 +283,7 @@ final class PanelConfig {
         if (backgroundColor != THEME_COLOR) {
             return backgroundColor;
         }
-        return colorTheme == AtlasTheme.ATLAS ? GRAPHITE : colorTheme.palette(true).card;
+        return nightColorTheme == AtlasTheme.ATLAS ? GRAPHITE : nightColorTheme.palette(true).card;
     }
 
     /** Whether light text contrasts better than dark text with this color. */
@@ -301,8 +319,8 @@ final class PanelConfig {
     }
 
     TextMode textMode() {
-        boolean lightByDay = isDark(surface(widgetBackground(false), false, colorTheme));
-        boolean lightAtNight = isDark(surface(widgetBackground(true), true, colorTheme));
+        boolean lightByDay = isDark(surface(widgetBackground(false), false, dayColorTheme));
+        boolean lightAtNight = isDark(surface(widgetBackground(true), true, nightColorTheme));
         return lightByDay == lightAtNight
                 ? lightByDay ? TextMode.LIGHT : TextMode.DARK
                 : lightAtNight ? TextMode.THEME : TextMode.INVERSE;
