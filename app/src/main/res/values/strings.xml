@@ -22,7 +22,7 @@
     <string name="app_labels_fine_title">Размер и отступ</string>
     <string name="app_labels_fine_summary">Размер шрифта и расстояние от иконки</string>
     <string name="climate_transition_title">Скрытие климата</string>
-    <string name="climate_transition_summary">Включается у ярлыка в выборе приложений; здесь — длительность экрана скрытия</string>
+    <string name="climate_transition_summary">Включается по удержанию ярлыка или в выборе приложений; здесь — длительность экрана скрытия</string>
     <string name="fuel_formula_title">Формула расчёта</string>
     <string name="fuel_formula_summary">Как значение GInputBridge переводится в литры</string>
     <string name="oneos_preset_title">Стиль OneOS</string>
@@ -152,6 +152,8 @@
     <string name="reset_panel_position">Сбросить позицию панели</string>
     <string name="position_reset">Позиция сброшена</string>
     <string name="preview_title">Предпросмотр панели</string>
+    <string name="preview_interaction_hint">Перетащите ярлык для порядка · удерживайте для настроек</string>
+    <string name="preview_interaction_hint_single">Удерживайте ярлык для настроек</string>
     <string name="panel_width">Ширина панели</string>
     <string name="automatic_panel_height">Высота автоматически</string>
     <string name="panel_height">Высота панели</string>
@@ -209,6 +211,7 @@
     <string name="picker_search">Поиск по названию, пакету или activity</string>
     <string name="picker_loading">Загрузка списка…</string>
     <string name="add_shortcut">Добавить ярлык</string>
+    <string name="remove_from_panel">Убрать с панели</string>
     <string name="remove_shortcut">Удалить ярлык</string>
     <string name="shortcut_saved">Ярлык добавлен</string>
     <string name="shortcut_invalid">Ярлык отклонён: недопустимая цель или превышен лимит</string>

@@ -58,8 +58,10 @@ public final class MainActivity extends ScaledActivity
 
     private static final int REQUEST_NOTIFICATIONS = 301;
     private static final int REQUEST_IMPORT_SETTINGS = 303;
+    private static final int REQUEST_PICK_ICON = 304;
     private static final String STATE_TAB = "settings_tab";
     private static final String STATE_EDITED_WIDGET = "edited_widget";
+    private static final String STATE_PENDING_ICON_COMPONENT = "pending_icon_component";
     private static final int OPACITY_STEPS = 20;
     /** Stands for the shared settings: the template of new widgets and the overlay itself. */
     private static final int TEMPLATE = AppWidgetManager.INVALID_APPWIDGET_ID;
@@ -125,6 +127,8 @@ public final class MainActivity extends ScaledActivity
     private Switch backgroundStrokeSwitch;
     private FrameLayout previewContainer;
     private TextView previewTitle;
+    private TextView previewHint;
+    private String pendingIconComponent;
     private final List<View> overlayOnlyViews = new ArrayList<>();
     private final List<View> widgetOnlyViews = new ArrayList<>();
     private TextView widgetGeometryHint;
@@ -177,6 +181,9 @@ public final class MainActivity extends ScaledActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            pendingIconComponent = savedInstanceState.getString(STATE_PENDING_ICON_COMPONENT);
+        }
         openEditedWidget(savedInstanceState);
         View content = buildContent(savedInstanceState == null
                 ? TAB_PANEL : savedInstanceState.getInt(STATE_TAB, TAB_PANEL));
@@ -189,6 +196,7 @@ public final class MainActivity extends ScaledActivity
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt(STATE_TAB, selectedTab);
+        outState.putString(STATE_PENDING_ICON_COMPONENT, pendingIconComponent);
         if (builtWidgetMode) {
             outState.putInt(STATE_EDITED_WIDGET, editedWidget);
         }
@@ -271,6 +279,17 @@ public final class MainActivity extends ScaledActivity
         if (requestCode == REQUEST_IMPORT_SETTINGS && resultCode == RESULT_OK && data != null
                 && data.getData() != null) {
             readSettingsForImport(data.getData());
+            return;
+        }
+        if (requestCode == REQUEST_PICK_ICON && resultCode == RESULT_OK && data != null
+                && data.getData() != null && pendingIconComponent != null) {
+            String component = pendingIconComponent;
+            pendingIconComponent = null;
+            ShortcutOptionsDialog.importIcon(this, ioExecutor, prefs, component, data.getData(),
+                    () -> {
+                        refreshPreviewSoon();
+                        AtlasAppWidgetProvider.updateAll(this);
+                    });
         }
     }
 
@@ -386,6 +405,16 @@ public final class MainActivity extends ScaledActivity
         previewParams.topMargin = Ui.dp(this, 10);
         stickyHeader.addView(previewContainer, previewParams);
 
+        previewHint = Ui.text(this, R.string.preview_interaction_hint, 12, Ui.TEXT_SECONDARY);
+        previewHint.setGravity(Gravity.CENTER);
+        previewHint.setVisibility(View.GONE);
+        LinearLayout.LayoutParams previewHintParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        previewHintParams.topMargin = Ui.dp(this, 6);
+        stickyHeader.addView(previewHint, previewHintParams);
+
         settingsScroll = new ScrollView(this);
         settingsScroll.setFillViewport(true);
         settingsScroll.setBackgroundColor(Ui.BACKGROUND);
@@ -431,6 +460,9 @@ public final class MainActivity extends ScaledActivity
         boolean preview = tab == TAB_SHORTCUTS || tab == TAB_LOOK;
         previewContainer.setVisibility(preview ? View.VISIBLE : View.GONE);
         previewTitle.setVisibility(preview ? View.VISIBLE : View.GONE);
+        if (!preview && previewHint != null) {
+            previewHint.setVisibility(View.GONE);
+        }
         settingsScroll.scrollTo(0, 0);
         // A hidden preview is not redrawn on preference changes; catch up on return.
         refreshPreviewSoon();
@@ -2361,16 +2393,7 @@ public final class MainActivity extends ScaledActivity
         if (fuelFormulaSummary == null) {
             return;
         }
-        boolean custom = prefs.getBoolean(Prefs.KEY_USE_CUSTOM_FUEL_FORMULA, false);
-        float multiplier = prefs.fuelMultiplier();
-        float offset = prefs.fuelOffset();
-        fuelFormulaSummary.setText(getString(
-                custom
-                        ? R.string.fuel_custom_formula_summary
-                        : R.string.fuel_default_formula_summary,
-                FuelDetailsView.formatNumber(multiplier),
-                FuelDetailsView.formatSignedOffset(offset)
-        ));
+        fuelFormulaSummary.setText(FuelFormulaDialog.summary(this, prefs));
     }
 
     private void updateFuelFormulaControls(boolean custom) {
@@ -2381,101 +2404,7 @@ public final class MainActivity extends ScaledActivity
     }
 
     private void showFuelFormulaDialog() {
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(Ui.dp(this, 24), Ui.dp(this, 8),
-                Ui.dp(this, 24), 0);
-
-        TextView explanation = Ui.text(
-                this,
-                R.string.fuel_formula_dialog_hint,
-                14,
-                Ui.TEXT_SECONDARY
-        );
-        explanation.setLineSpacing(0, 1.1f);
-        fields.addView(explanation);
-
-        TextView multiplierLabel = Ui.text(
-                this, R.string.fuel_multiplier, 14, Ui.TEXT);
-        Ui.topMargin(multiplierLabel, 12);
-        fields.addView(multiplierLabel);
-        EditText multiplier = formulaField(
-                prefs.getFloat(
-                        Prefs.KEY_FUEL_MULTIPLIER,
-                        FuelLevelProvider.DEFAULT_MULTIPLIER
-                )
-        );
-        fields.addView(multiplier);
-        TextView offsetLabel = Ui.text(
-                this, R.string.fuel_offset, 14, Ui.TEXT);
-        Ui.topMargin(offsetLabel, 12);
-        fields.addView(offsetLabel);
-        EditText offset = formulaField(
-                prefs.getFloat(
-                        Prefs.KEY_FUEL_OFFSET,
-                        FuelLevelProvider.DEFAULT_OFFSET
-                )
-        );
-        fields.addView(offset);
-
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.fuel_formula_dialog_title)
-                .setView(fields)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.done, null)
-                .create();
-        dialog.setOnShowListener(ignored ->
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
-                    Float parsedMultiplier = parseFormulaValue(multiplier);
-                    Float parsedOffset = parseFormulaValue(offset);
-                    if (parsedMultiplier == null || parsedOffset == null) {
-                        return;
-                    }
-                    if (Math.abs(parsedMultiplier) > 100f) {
-                        multiplier.setError(getString(R.string.fuel_multiplier_range));
-                        return;
-                    }
-                    if (Math.abs(parsedOffset) > 1_000f) {
-                        offset.setError(getString(R.string.fuel_offset_range));
-                        return;
-                    }
-                    prefs.putFuelFormula(parsedMultiplier, parsedOffset);
-                    dialog.dismiss();
-                }));
-        CompactDialog.show(dialog);
-    }
-
-    private EditText formulaField(float value) {
-        EditText field = new EditText(this);
-        field.setText(FuelDetailsView.formatNumber(value));
-        field.setSelectAllOnFocus(true);
-        field.setSingleLine(true);
-        field.setTextColor(Ui.TEXT);
-        field.setHintTextColor(Ui.TEXT_SECONDARY);
-        field.setInputType(InputType.TYPE_CLASS_NUMBER
-                | InputType.TYPE_NUMBER_FLAG_DECIMAL
-                | InputType.TYPE_NUMBER_FLAG_SIGNED);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        params.topMargin = Ui.dp(this, 2);
-        field.setLayoutParams(params);
-        return field;
-    }
-
-    private Float parseFormulaValue(EditText field) {
-        String value = field.getText().toString().trim().replace(',', '.');
-        try {
-            float parsed = Float.parseFloat(value);
-            if (Float.isFinite(parsed)) {
-                return parsed;
-            }
-        } catch (NumberFormatException ignored) {
-            // Error is attached to the corresponding field below.
-        }
-        field.setError(getString(R.string.fuel_formula_invalid));
-        return null;
+        FuelFormulaDialog.show(this, prefs, null);
     }
 
     private EditText numberInput() {
@@ -2784,11 +2713,12 @@ public final class MainActivity extends ScaledActivity
             return;
         }
         previewTitle.setText(R.string.preview_title);
+        List<AppEntry> entries = AppRepository.loadSelectedActivities(this, prefs);
         PanelView panelPreview = new PanelView(
                 getApplicationContext(),
                 prefs,
                 prefs.panelConfig(),
-                AppRepository.loadSelectedActivities(this, prefs),
+                entries,
                 true,
                 available,
                 getWindowManager().getCurrentWindowMetrics().getBounds().height(),
@@ -2814,6 +2744,24 @@ public final class MainActivity extends ScaledActivity
                 Gravity.CENTER
         );
         previewContainer.addView(panelPreview, panelParams);
+        List<FrameLayout> cells = panelPreview.shortcutCells();
+        int shown = Math.min(entries.size(), cells.size());
+        if (shown > 0) {
+            List<PreviewTileInteraction.Slot> slots = new ArrayList<>(cells.size());
+            for (int index = 0; index < cells.size(); index++) {
+                AppEntry entry = index < entries.size() ? entries.get(index) : null;
+                slots.add(new PreviewTileInteraction.Slot(cells.get(index), 0, 0, entry));
+            }
+            previewContainer.addView(
+                    new PreviewTileInteraction(this, panelPreview, slots,
+                            previewInteractionListener()),
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+            );
+        }
+        updatePreviewHint(shown);
         ViewGroup.LayoutParams containerParams = previewContainer.getLayoutParams();
         containerParams.height = Math.round(panelPreview.panelHeight() * previewScale)
                 + verticalPadding;
@@ -2834,8 +2782,65 @@ public final class MainActivity extends ScaledActivity
         Configuration mode = new Configuration(app.getResources().getConfiguration());
         mode.uiMode = (mode.uiMode & ~Configuration.UI_MODE_NIGHT_MASK)
                 | (editNight ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+        List<AppEntry> entries = AppRepository.loadSelectedActivities(app, prefs);
         WidgetPreview.render(app.createConfigurationContext(mode), previewContainer, prefs,
-                AppRepository.loadSelectedActivities(app, prefs), options, maxHeight);
+                entries, options, maxHeight, previewInteractionListener());
+        PanelConfig config = prefs.panelConfig();
+        updatePreviewHint(Math.min(entries.size(), config.columns * config.rows));
+    }
+
+    private void updatePreviewHint(int shownCount) {
+        if (previewHint == null) {
+            return;
+        }
+        if (previewContainer.getVisibility() != View.VISIBLE || shownCount <= 0) {
+            previewHint.setVisibility(View.GONE);
+            return;
+        }
+        previewHint.setText(shownCount > 1
+                ? R.string.preview_interaction_hint
+                : R.string.preview_interaction_hint_single);
+        previewHint.setVisibility(View.VISIBLE);
+    }
+
+    private PreviewTileInteraction.Listener previewInteractionListener() {
+        return new PreviewTileInteraction.Listener() {
+            @Override
+            public void onReorder(AppEntry moved, AppEntry target) {
+                if (prefs.moveSelectedTo(moved.componentKey, target.componentKey)) {
+                    refreshPreviewSoon();
+                    AtlasAppWidgetProvider.updateAll(MainActivity.this);
+                }
+            }
+
+            @Override
+            public void onLongPress(AppEntry entry) {
+                ShortcutOptionsDialog.show(MainActivity.this, prefs, entry,
+                        new ShortcutOptionsDialog.Callbacks() {
+                            @Override
+                            public void onPickIcon(AppEntry picked) {
+                                pickShortcutIcon(picked);
+                            }
+
+                            @Override
+                            public void onChanged() {
+                                refreshStatus();
+                                refreshPreviewSoon();
+                                AtlasAppWidgetProvider.updateAll(MainActivity.this);
+                            }
+                        });
+            }
+        };
+    }
+
+    @SuppressWarnings("deprecation")
+    private void pickShortcutIcon(AppEntry entry) {
+        pendingIconComponent = entry.componentKey;
+        try {
+            startActivityForResult(ShortcutOptionsDialog.iconPickerIntent(), REQUEST_PICK_ICON);
+        } catch (ActivityNotFoundException ignored) {
+            Toast.makeText(this, R.string.no_file_picker, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void startPanel() {

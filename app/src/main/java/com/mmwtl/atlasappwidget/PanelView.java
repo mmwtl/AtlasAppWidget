@@ -266,6 +266,14 @@ final class PanelView extends LinearLayout {
         LinearLayout shortcutArea = new LinearLayout(context);
         shortcutArea.setOrientation(handleVertical ? VERTICAL : HORIZONTAL);
         shortcutArea.setGravity(Gravity.CENTER);
+        if (preview) {
+            setClipChildren(false);
+            setClipToPadding(false);
+            shortcutArea.setClipChildren(false);
+            shortcutArea.setClipToPadding(false);
+            grid.setClipChildren(false);
+            grid.setClipToPadding(false);
+        }
         boolean handleBeforeGrid = handlePosition == PanelConfig.HANDLE_LEFT
                 || handlePosition == PanelConfig.HANDLE_TOP;
         if (handle != null && handleBeforeGrid) {
@@ -376,6 +384,10 @@ final class PanelView extends LinearLayout {
 
     int actualIconSize() {
         return iconSizePixels;
+    }
+
+    List<FrameLayout> shortcutCells() {
+        return new ArrayList<>(shortcutCells);
     }
 
     void updateEntries(List<AppEntry> entries) {

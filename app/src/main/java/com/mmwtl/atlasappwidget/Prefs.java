@@ -791,6 +791,22 @@ final class Prefs {
         writeSelected(current);
     }
 
+    synchronized boolean moveSelectedTo(String component, String targetComponent) {
+        if (component == null || targetComponent == null || component.equals(targetComponent)) {
+            return false;
+        }
+        List<String> current = selectedComponents();
+        int from = current.indexOf(component);
+        int to = current.indexOf(targetComponent);
+        if (from < 0 || to < 0 || from == to) {
+            return false;
+        }
+        current.remove(from);
+        current.add(to, component);
+        writeSelected(current);
+        return true;
+    }
+
     synchronized void retainSelectedComponents(Set<String> availableComponents) {
         List<String> current = selectedComponents();
         if (current.removeIf(component -> !availableComponents.contains(component))) {

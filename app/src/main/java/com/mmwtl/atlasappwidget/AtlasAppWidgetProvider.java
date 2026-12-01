@@ -249,7 +249,7 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         return value > 0 ? value : fallback;
     }
 
-    private static WidgetGrid grid(Context context, PanelConfig config, Bundle options) {
+    static WidgetGrid grid(Context context, PanelConfig config, Bundle options) {
         int labelHeight = config.showAppLabels
                 ? PanelConfig.appLabelHeightPixels(context, config.appLabelTextSizeSp) : 0;
         boolean sideStatus = sideStatus(config);
