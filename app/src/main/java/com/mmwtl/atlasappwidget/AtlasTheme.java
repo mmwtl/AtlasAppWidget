@@ -38,7 +38,32 @@ enum AtlasTheme {
             new Palette(0xFFF4F7FB, 0xFFFFFFFF, 0xFFFFFFFF, 195,
                     0xFF161B22, 0xFF4B5563, 0xFF2563EB, 65),
             new Palette(0xFF12161F, 0xFF283244, 0xFF667C99, 150,
-                    0xFFF5F7FA, 0xFFB6C0CE, 0xFF56A8FF, 60));
+                    0xFFF5F7FA, 0xFFB6C0CE, 0xFF56A8FF, 60)),
+    CRIMSON("crimson", R.string.color_theme_crimson, R.string.color_theme_crimson_desc,
+            new Palette(0xFFF2EEEE, 0xFFFFFFFF, 0xFFD9CACA, 140,
+                    0xFF211719, 0xFF634F53, 0xFFB82942, 100),
+            new Palette(0xFF100E11, 0xFF221C20, 0xFF3A2C32, 115,
+                    0xFFF3ECEE, 0xFFB3A2A7, 0xFFD9415A, 100)),
+    EMERALD("emerald", R.string.color_theme_emerald, R.string.color_theme_emerald_desc,
+            new Palette(0xFFEDF3F0, 0xFFFFFFFF, 0xFFC5D9CF, 140,
+                    0xFF14211B, 0xFF4B6358, 0xFF147D52, 100),
+            new Palette(0xFF101815, 0xFF1E2D27, 0xFF2B4239, 110,
+                    0xFFEEF5F2, 0xFF9AB3A8, 0xFF28B478, 100)),
+    INDIGO("indigo", R.string.color_theme_indigo, R.string.color_theme_indigo_desc,
+            new Palette(0xFFF0EFF7, 0xFFFFFFFF, 0xFFCECCE6, 140,
+                    0xFF1A1826, 0xFF575370, 0xFF5A4BC4, 100),
+            new Palette(0xFF14131F, 0xFF242236, 0xFF363352, 115,
+                    0xFFF1F0FA, 0xFFA4A0BD, 0xFF7666ED, 100)),
+    SAND("sand", R.string.color_theme_sand, R.string.color_theme_sand_desc,
+            new Palette(0xFFF4EFE6, 0xFFFFFDF9, 0xFFD8CCB9, 145,
+                    0xFF241E18, 0xFF695D50, 0xFFB85437, 100),
+            new Palette(0xFF1B1614, 0xFF2F2723, 0xFF453933, 115,
+                    0xFFF5EFE9, 0xFFB8ABA0, 0xFFDE7859, 100)),
+    STEALTH("stealth", R.string.color_theme_stealth, R.string.color_theme_stealth_desc,
+            new Palette(0xFFEBEDF0, 0xFFFAFBFC, 0xFFC8CED6, 140,
+                    0xFF14171C, 0xFF535B66, 0xFF3A4452, 100),
+            new Palette(0xFF060709, 0xFF14171C, 0xFF272D36, 135,
+                    0xFFD5DAE0, 0xFF8892A0, 0xFF8F9FB3, 100));
 
     static final class Palette {
         final int card;

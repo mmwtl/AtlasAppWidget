@@ -146,6 +146,13 @@ public final class MainActivity extends ScaledActivity
     private LinearLayout themeModesRow;
     private TextView themeModeHint;
     private LinearLayout localColorThemeSection;
+    private LinearLayout colorThemeHeader;
+    private View colorThemeHeaderSwatch;
+    private TextView colorThemeHeaderTitle;
+    private TextView colorThemeHeaderSubtitle;
+    private TextView colorThemeHeaderChevron;
+    private LinearLayout colorThemeListHost;
+    private boolean colorThemeListExpanded;
     private final LinearLayout[] colorThemeRows = new LinearLayout[AtlasTheme.values().length];
     private final TextView[] themeSegments = new TextView[3];
     /** The widget mode whose colors the settings edit and the preview shows; not stored. */
@@ -565,6 +572,39 @@ public final class MainActivity extends ScaledActivity
         Ui.addSegment(colorThemeModeRow, colorThemeNightSegment);
         localColorThemeSection.addView(colorThemeModeRow);
 
+        colorThemeHeader = new LinearLayout(this);
+        colorThemeHeader.setOrientation(LinearLayout.HORIZONTAL);
+        colorThemeHeader.setGravity(Gravity.CENTER_VERTICAL);
+        colorThemeHeader.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        colorThemeHeader.setClickable(true);
+        colorThemeHeaderSwatch = new View(this);
+        LinearLayout.LayoutParams headerSwatchParams = new LinearLayout.LayoutParams(
+                Ui.dp(this, 24), Ui.dp(this, 24));
+        headerSwatchParams.rightMargin = Ui.dp(this, 12);
+        colorThemeHeader.addView(colorThemeHeaderSwatch, headerSwatchParams);
+        LinearLayout headerLabels = new LinearLayout(this);
+        headerLabels.setOrientation(LinearLayout.VERTICAL);
+        colorThemeHeaderTitle = Ui.text(this, "", 15, Ui.TEXT);
+        colorThemeHeaderSubtitle = Ui.text(this, "", 12, Ui.TEXT_SECONDARY);
+        headerLabels.addView(colorThemeHeaderTitle);
+        headerLabels.addView(colorThemeHeaderSubtitle);
+        colorThemeHeader.addView(headerLabels, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        colorThemeHeaderChevron = Ui.text(this, "▾", 18, Ui.ACCENT);
+        LinearLayout.LayoutParams headerChevronParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headerChevronParams.leftMargin = Ui.dp(this, 8);
+        colorThemeHeader.addView(colorThemeHeaderChevron, headerChevronParams);
+        colorThemeHeader.setOnClickListener(view -> {
+            colorThemeListExpanded = !colorThemeListExpanded;
+            refreshColorButtons();
+        });
+        Ui.topMargin(colorThemeHeader, 8);
+        localColorThemeSection.addView(colorThemeHeader);
+
+        colorThemeListHost = new LinearLayout(this);
+        colorThemeListHost.setOrientation(LinearLayout.VERTICAL);
+
         AtlasTheme[] allThemes = AtlasTheme.values();
         for (int index = 0; index < allThemes.length; index++) {
             AtlasTheme theme = allThemes[index];
@@ -599,8 +639,9 @@ public final class MainActivity extends ScaledActivity
             });
             Ui.topMargin(row, 8);
             colorThemeRows[index] = row;
-            localColorThemeSection.addView(row);
+            colorThemeListHost.addView(row);
         }
+        localColorThemeSection.addView(colorThemeListHost);
         card.addView(localColorThemeSection);
 
         themeModeHint = Ui.text(this, R.string.widget_theme_hint, 13, Ui.TEXT_SECONDARY);
@@ -768,6 +809,15 @@ public final class MainActivity extends ScaledActivity
 
             localColorThemeSection.setVisibility(syncActive ? View.GONE : View.VISIBLE);
             AtlasTheme selected = prefs.colorTheme(previewNight);
+            if (colorThemeHeader != null) {
+                colorThemeHeader.setBackground(Ui.rounded(Ui.SURFACE_RAISED, Ui.dp(this, 10)));
+                colorThemeHeaderSwatch.setBackground(Ui.rounded(
+                        selected.palette(previewNight).accent, Ui.dp(this, 12)));
+                colorThemeHeaderTitle.setText(selected.titleRes);
+                colorThemeHeaderSubtitle.setText(selected.subtitleRes);
+                colorThemeHeaderChevron.setText(colorThemeListExpanded ? "▴" : "▾");
+                colorThemeListHost.setVisibility(colorThemeListExpanded ? View.VISIBLE : View.GONE);
+            }
             AtlasTheme[] allThemes = AtlasTheme.values();
             for (int index = 0; index < allThemes.length; index++) {
                 AtlasTheme theme = allThemes[index];

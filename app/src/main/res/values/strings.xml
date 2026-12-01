@@ -315,5 +315,15 @@
     <string name="color_theme_champagne_desc">Сдержанный тёплый акцент на тёмной базе</string>
     <string name="color_theme_glass">Тонированное стекло</string>
     <string name="color_theme_glass_desc">Полупрозрачные карточки с тонким светлым контуром</string>
+    <string name="color_theme_crimson">Ночной кокпит + Рубин</string>
+    <string name="color_theme_crimson_desc">Глубокая база и сдержанный карминовый акцент</string>
+    <string name="color_theme_emerald">Хвоя + Изумруд</string>
+    <string name="color_theme_emerald_desc">Спокойный зелёный акцент, контрастный к климату</string>
+    <string name="color_theme_indigo">Индиго + Атмосфера</string>
+    <string name="color_theme_indigo_desc">Глубокий сиреневый в тон подсветке салона</string>
+    <string name="color_theme_sand">Тёплый лён + Терракота</string>
+    <string name="color_theme_sand_desc">Кремовая дневная палитра и эспрессо ночью</string>
+    <string name="color_theme_stealth">Ночной стелс (OLED)</string>
+    <string name="color_theme_stealth_desc">Почти чёрная база без засветки на трассе</string>
     <string name="opacity_synced_hint">Сейчас используется прозрачность из AtlasLauncher (%1$d%%). Отключите синхронизацию прозрачности в блоке «Тема», чтобы задавать её здесь вручную.</string>
 </resources>
