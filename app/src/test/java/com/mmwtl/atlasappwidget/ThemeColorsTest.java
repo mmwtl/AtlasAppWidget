@@ -203,4 +203,36 @@ public final class ThemeColorsTest {
         assertEquals(Math.round(95 * 255f / 100f), mixed.effectiveBackgroundAlpha(false));
         assertEquals(Math.round(60 * 255f / 100f), mixed.effectiveBackgroundAlpha(true));
     }
+
+    @Test public void launcherThemeSyncV3AppliesResolvedPaletteForUnknownTheme() {
+        Prefs prefs = new Prefs(context);
+        prefs.putThemeSyncLauncher(true);
+        prefs.putSyncOpacity(true);
+        android.content.Intent v3 = new android.content.Intent(
+                LauncherThemeSync.ACTION_THEME_CHANGED)
+                .putExtra("version", 3)
+                .putExtra("theme_id", "future_custom")
+                .putExtra("theme_id_day", "future_custom")
+                .putExtra("theme_id_night", "future_custom")
+                .putExtra("theme_mode", PanelConfig.THEME_AUTO)
+                .putExtra("widget_opacity", -1)
+                .putExtra("widget_opacity_day", -1)
+                .putExtra("widget_opacity_night", -1)
+                .putExtra("is_night", true)
+                .putExtra("effective_opacity", 74)
+                .putExtra("color_surface", 0xFF102030)
+                .putExtra("color_surface_raised", 0xFF203040)
+                .putExtra("color_stroke", 0x88AABBCC)
+                .putExtra("color_text_primary", 0xFFF0F4F8)
+                .putExtra("color_text_secondary", 0xFFA0B0C0)
+                .putExtra("color_accent", 0xFF3399FF);
+        assertTrue(LauncherThemeSync.onBroadcast(context, v3));
+
+        PanelConfig config = prefs.panelConfig();
+        assertEquals(0xFF102030, config.widgetBackground(true));
+        assertEquals(0xFF102030, config.overlayBackgroundColor());
+        assertEquals(0xFF3399FF, config.widgetStroke(true));
+        assertEquals(0x88AABBCC, config.themeStrokeArgb(true));
+        assertEquals(Math.round(74 * 255f / 100f), config.effectiveBackgroundAlpha(true));
+    }
 }

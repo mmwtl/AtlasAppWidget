@@ -101,6 +101,8 @@ final class PanelConfig {
     final int themeMode;
     final AtlasTheme dayColorTheme;
     final AtlasTheme nightColorTheme;
+    final AtlasTheme.Palette daySyncedPalette;
+    final AtlasTheme.Palette nightSyncedPalette;
     final AtlasTheme colorTheme;
     final boolean syncedOpacity;
     final int syncedDayOpacityPercent;
@@ -178,6 +180,8 @@ final class PanelConfig {
         contentAlpha = Math.max(0, Math.min(255, prefs.getInt(Prefs.KEY_CONTENT_ALPHA, 255)));
         dayColorTheme = LauncherThemeSync.resolveTheme(prefs.context(), prefs, false);
         nightColorTheme = LauncherThemeSync.resolveTheme(prefs.context(), prefs, true);
+        daySyncedPalette = LauncherThemeSync.syncedPaletteOrNull(prefs.context(), prefs, false);
+        nightSyncedPalette = LauncherThemeSync.syncedPaletteOrNull(prefs.context(), prefs, true);
         colorTheme = nightColorTheme;
         themeMode = LauncherThemeSync.resolveMode(prefs.context(), prefs);
         syncedOpacity = LauncherThemeSync.isSyncActive(prefs.context(), prefs)
@@ -190,8 +194,18 @@ final class PanelConfig {
         return night ? nightColorTheme : dayColorTheme;
     }
 
+    AtlasTheme.Palette syncedPalette(boolean night) {
+        return night ? nightSyncedPalette : daySyncedPalette;
+    }
+
+    AtlasTheme.Palette effectivePalette(boolean night) {
+        AtlasTheme.Palette synced = syncedPalette(night);
+        return synced != null ? synced : colorTheme(night).palette(night);
+    }
+
     boolean hasCustomTheme() {
-        return dayColorTheme != AtlasTheme.ATLAS || nightColorTheme != AtlasTheme.ATLAS;
+        return dayColorTheme != AtlasTheme.ATLAS || nightColorTheme != AtlasTheme.ATLAS
+                || daySyncedPalette != null || nightSyncedPalette != null;
     }
 
     boolean fixedTheme() {
@@ -211,6 +225,13 @@ final class PanelConfig {
         boolean shown = shownNight(night);
         int color = shown ? backgroundColor : dayBackgroundColor;
         AtlasTheme theme = colorTheme(shown);
+        AtlasTheme.Palette synced = syncedPalette(shown);
+        if (color != THEME_COLOR) {
+            return color;
+        }
+        if (synced != null) {
+            return synced.card;
+        }
         return fixedTheme() || theme != AtlasTheme.ATLAS
                 ? surface(color, shown, theme) : color;
     }
@@ -218,8 +239,15 @@ final class PanelConfig {
     int widgetStroke(boolean night) {
         boolean shown = shownNight(night);
         int color = shown ? backgroundStrokeColor : dayBackgroundStrokeColor;
+        if (color != THEME_COLOR) {
+            return color;
+        }
+        AtlasTheme.Palette synced = syncedPalette(shown);
+        if (synced != null) {
+            return synced.accent;
+        }
         AtlasTheme theme = colorTheme(shown);
-        if (color != THEME_COLOR || theme == AtlasTheme.ATLAS) {
+        if (theme == AtlasTheme.ATLAS) {
             return color;
         }
         return theme.palette(shown).accent;
@@ -263,7 +291,7 @@ final class PanelConfig {
         int synced = shown ? syncedNightOpacityPercent : syncedDayOpacityPercent;
         int percent = synced >= 0
                 ? synced
-                : colorTheme(shown).palette(shown).defaultOpacity;
+                : effectivePalette(shown).defaultOpacity;
         return Math.round(Math.max(0, Math.min(100, percent)) * 255f / 100f);
     }
 
@@ -272,7 +300,7 @@ final class PanelConfig {
             return 0;
         }
         boolean shown = shownNight(night);
-        AtlasTheme.Palette palette = colorTheme(shown).palette(shown);
+        AtlasTheme.Palette palette = effectivePalette(shown);
         if (palette.strokeAlpha <= 0) {
             return 0;
         }
@@ -282,6 +310,9 @@ final class PanelConfig {
     int overlayBackgroundColor() {
         if (backgroundColor != THEME_COLOR) {
             return backgroundColor;
+        }
+        if (nightSyncedPalette != null) {
+            return nightSyncedPalette.card;
         }
         return nightColorTheme == AtlasTheme.ATLAS ? GRAPHITE : nightColorTheme.palette(true).card;
     }

@@ -97,6 +97,8 @@ final class Prefs {
     private static final String KEY_LAUNCHER_SYNC_WIDGET_OPACITY = "launcher_sync_widget_opacity";
     private static final String KEY_LAUNCHER_SYNC_WIDGET_OPACITY_DAY = "launcher_sync_widget_opacity_day";
     private static final String KEY_LAUNCHER_SYNC_WIDGET_OPACITY_NIGHT = "launcher_sync_widget_opacity_night";
+    private static final String KEY_LAUNCHER_SYNC_PALETTE_DAY = "launcher_sync_palette_day";
+    private static final String KEY_LAUNCHER_SYNC_PALETTE_NIGHT = "launcher_sync_palette_night";
     private static final String KEY_LAUNCHER_SYNC_KNOWN = "launcher_sync_known";
     static final String KEY_POSITION_X = "position_x";
     static final String KEY_POSITION_Y = "position_y";
@@ -667,6 +669,55 @@ final class Prefs {
                     .apply();
         }
         return changed;
+    }
+
+    AtlasTheme.Palette syncedPalette(boolean night) {
+        String raw = values.getString(
+                night ? KEY_LAUNCHER_SYNC_PALETTE_NIGHT : KEY_LAUNCHER_SYNC_PALETTE_DAY, null);
+        return decodePalette(raw);
+    }
+
+    boolean saveLauncherPalette(boolean night, AtlasTheme.Palette palette) {
+        String key = night ? KEY_LAUNCHER_SYNC_PALETTE_NIGHT : KEY_LAUNCHER_SYNC_PALETTE_DAY;
+        String encoded = encodePalette(palette);
+        String previous = values.getString(key, null);
+        if (encoded == null ? previous == null : encoded.equals(previous)) {
+            return false;
+        }
+        SharedPreferences.Editor editor = values.edit();
+        if (encoded == null) {
+            editor.remove(key);
+        } else {
+            editor.putString(key, encoded);
+        }
+        editor.apply();
+        return true;
+    }
+
+    private static String encodePalette(AtlasTheme.Palette p) {
+        if (p == null) {
+            return null;
+        }
+        return p.card + "," + p.raised + "," + p.stroke + "," + p.strokeAlpha
+                + "," + p.text + "," + p.textSecondary + "," + p.accent + "," + p.defaultOpacity;
+    }
+
+    private static AtlasTheme.Palette decodePalette(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        String[] parts = raw.split(",");
+        if (parts.length != 8) {
+            return null;
+        }
+        try {
+            return new AtlasTheme.Palette(
+                    Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]),
+                    Integer.parseInt(parts[3]), Integer.parseInt(parts[4]), Integer.parseInt(parts[5]),
+                    Integer.parseInt(parts[6]), Integer.parseInt(parts[7]));
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
     }
 
     boolean hasLauncherSync() {
