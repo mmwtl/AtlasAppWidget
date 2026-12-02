@@ -8,10 +8,11 @@ import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 
-/** Receives the fuel level exposed by GInputBridge and converts it to tank liters. */
+/** Reads the fuel sensors and converts their values to tank liters and range. */
 final class FuelLevelProvider {
     static final String BRIDGE_PACKAGE = "com.salat.gbinder";
     static final String ACTION_GET_FLOAT_SENSOR =
@@ -43,7 +44,11 @@ final class FuelLevelProvider {
     private volatile float currentRangeSensorValue = Float.NaN;
     private volatile long currentRangeReceivedAtElapsedRealtime;
     private int lastLoggedLiters = SystemStatusSnapshot.UNAVAILABLE;
-    private volatile boolean registered;
+    private boolean registered;
+    private boolean useGib;
+    private HandlerThread directThread;
+
+    private static final long DIRECT_RETRY_MS = 3_000L;
 
     private final Runnable sensorRefresh = new Runnable() {
         @Override
@@ -59,7 +64,7 @@ final class FuelLevelProvider {
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context receiverContext, Intent intent) {
-            if (intent == null) {
+            if (!registered || intent == null) {
                 return;
             }
             String action = intent.getAction();
@@ -70,28 +75,9 @@ final class FuelLevelProvider {
             Object rawId = extraValue(intent, EXTRA_ID);
             Object rawValue = extraValue(intent, EXTRA_VALUE);
             Float fuelValue = parseSensorValue(rawId, rawValue);
-            if (fuelValue != null) {
-                currentReceivedAtMillis = System.currentTimeMillis();
-                currentReceivedAtElapsedRealtime = SystemClock.elapsedRealtime();
-                currentSensorValue = fuelValue;
-                Reading reading = reading();
-                if (reading != null && reading.liters != lastLoggedLiters) {
-                    lastLoggedLiters = reading.liters;
-                    AppLog.info("Fuel level received: " + reading.liters + " L");
-                }
-                if (onReadingChanged != null) {
-                    onReadingChanged.run();
-                }
-                return;
-            }
             Float rangeValue = parseRangeSensorValue(rawId, rawValue);
-            if (rangeValue != null) {
-                currentRangeReceivedAtElapsedRealtime = SystemClock.elapsedRealtime();
-                currentRangeSensorValue = rangeValue;
-                if (onReadingChanged != null) {
-                    onReadingChanged.run();
-                }
-            }
+            updateReading(fuelValue == null ? Float.NaN : fuelValue,
+                    rangeValue == null ? Float.NaN : rangeValue);
         }
     };
 
@@ -105,12 +91,63 @@ final class FuelLevelProvider {
         this.onReadingChanged = onReadingChanged;
     }
 
-    @SuppressLint("UnspecifiedRegisterReceiverFlag")
-    @SuppressWarnings("deprecation")
     void start() {
-        if (registered) {
+        boolean requestedGib = prefs.useGibForFuel();
+        if ((registered || directThread != null) && useGib == requestedGib) {
             return;
         }
+        stop();
+        useGib = requestedGib;
+        EcarxFuel direct = useGib ? null : EcarxFuel.connect(context);
+        if (direct == null) {
+            startBridge();
+            return;
+        }
+        HandlerThread thread = new HandlerThread("atlasappwidget-fuel");
+        directThread = thread;
+        thread.start();
+        Handler worker = new Handler(thread.getLooper());
+        worker.post(new Runnable() {
+            @Override
+            public void run() {
+                float fuel = direct.read(SENSOR_TYPE_FUEL_PERCENTAGE);
+                float range = direct.read(SENSOR_TYPE_ENDURANCE_MILEAGE_FUEL);
+                handler.post(() -> {
+                    if (directThread == thread) {
+                        updateReading(fuel, range);
+                    }
+                });
+                worker.postDelayed(this, Float.isFinite(fuel)
+                        ? SENSOR_REFRESH_INTERVAL_MS : DIRECT_RETRY_MS);
+            }
+        });
+        AppLog.info("Fuel polling started through ECarX");
+    }
+
+    private void updateReading(float fuel, float range) {
+        long now = SystemClock.elapsedRealtime();
+        if (Float.isFinite(range)) {
+            currentRangeReceivedAtElapsedRealtime = now;
+            currentRangeSensorValue = range;
+        }
+        if (Float.isFinite(fuel)) {
+            currentReceivedAtMillis = System.currentTimeMillis();
+            currentReceivedAtElapsedRealtime = now;
+            currentSensorValue = fuel;
+            Reading reading = reading();
+            if (reading != null && reading.liters != lastLoggedLiters) {
+                lastLoggedLiters = reading.liters;
+                AppLog.info("Fuel level received: " + reading.liters + " L");
+            }
+        }
+        if ((Float.isFinite(fuel) || Float.isFinite(range)) && onReadingChanged != null) {
+            onReadingChanged.run();
+        }
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    @SuppressWarnings("deprecation")
+    private void startBridge() {
         IntentFilter filter = new IntentFilter();
         filter.addAction(ACTION_SENSOR_FLOAT_RESULT);
         filter.addAction(ACTION_SENSOR_FLOAT_CHANGED);
@@ -129,10 +166,14 @@ final class FuelLevelProvider {
         requestFuelData();
         handler.removeCallbacks(sensorRefresh);
         handler.postDelayed(sensorRefresh, SENSOR_REFRESH_INTERVAL_MS);
-        AppLog.info("FX11 fuel percentage polling started through GInputBridge");
+        AppLog.info("Fuel polling started through GInputBridge");
     }
 
     void stop() {
+        if (directThread != null) {
+            directThread.quitSafely();
+            directThread = null;
+        }
         boolean wasRegistered = registered;
         registered = false;
         handler.removeCallbacks(sensorRefresh);

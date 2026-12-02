@@ -21,7 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Keeps HOME widgets live: the GInputBridge fuel receiver for fuel tiles and the status strip,
+ * Keeps HOME widgets live: fuel readings for tiles and the status strip,
  * CPU/RAM sampling for the status strip, and package availability for all widgets.
  */
 public final class WidgetFuelService extends Service {

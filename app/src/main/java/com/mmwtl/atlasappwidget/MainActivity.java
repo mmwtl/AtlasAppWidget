@@ -1440,6 +1440,16 @@ public final class MainActivity extends ScaledActivity
         Ui.topMargin(fuelTileHint, 8);
         fuelSettings.addView(fuelTileHint);
 
+        Switch useGib = new Switch(this);
+        useGib.setText(R.string.fuel_use_gib);
+        useGib.setTextColor(Ui.TEXT);
+        useGib.setTextSize(14);
+        useGib.setPadding(0, Ui.dp(this, 7), 0, Ui.dp(this, 2));
+        useGib.setChecked(prefs.useGibForFuel());
+        useGib.setOnCheckedChangeListener((button, checked) ->
+                prefs.putBoolean(Prefs.KEY_USE_GIB_FOR_FUEL, checked));
+        fuelSettings.addView(useGib);
+
         LinearLayout fuelFormulaOptions = collapsible(fuelSettings,
                 R.string.fuel_formula_title, R.string.fuel_formula_summary, 16, 10);
         fuelFormulaSummary = Ui.text(this, "", 14, Ui.TEXT_SECONDARY);

@@ -132,7 +132,8 @@ final class FuelDetailsView extends LinearLayout {
                     formatNumber(prefs.fuelMultiplier()),
                     formatSignedOffset(prefs.fuelOffset())
             ));
-            received.setText(R.string.fuel_waiting_for_ginputbridge);
+            received.setText(prefs.useGibForFuel()
+                    ? R.string.fuel_waiting_for_ginputbridge : R.string.fuel_waiting_for_sensor);
             setContentDescription(getContext().getString(R.string.fuel_data_unavailable));
             return;
         }

@@ -60,6 +60,7 @@ final class Prefs {
     static final String KEY_SYSTEM_STATUS_LINE_HEIGHT_DP = "system_status_line_height_dp";
     static final String KEY_SYSTEM_STATUS_TEXT_SIZE_SP = "system_status_text_size_sp";
     static final String KEY_SYSTEM_STATUS_TEXT_WEIGHT = "system_status_text_weight";
+    static final String KEY_USE_GIB_FOR_FUEL = "use_gib_for_fuel";
     static final String KEY_FUEL_MULTIPLIER = "fuel_multiplier";
     static final String KEY_FUEL_OFFSET = "fuel_offset";
     static final String KEY_USE_CUSTOM_FUEL_FORMULA = "use_custom_fuel_formula";
@@ -531,6 +532,10 @@ final class Prefs {
                 .putFloat(KEY_FUEL_MULTIPLIER, multiplier)
                 .putFloat(KEY_FUEL_OFFSET, offset)
                 .apply();
+    }
+
+    boolean useGibForFuel() {
+        return getBoolean(KEY_USE_GIB_FOR_FUEL, false);
     }
 
     float fuelMultiplier() {
@@ -1098,6 +1103,7 @@ final class Prefs {
                 .putInt(KEY_SYSTEM_STATUS_LINE_HEIGHT_DP, data.systemStatus.lineHeightDp)
                 .putInt(KEY_SYSTEM_STATUS_TEXT_SIZE_SP, data.systemStatus.textSizeSp)
                 .putInt(KEY_SYSTEM_STATUS_TEXT_WEIGHT, data.systemStatus.textWeight)
+                .putBoolean(KEY_USE_GIB_FOR_FUEL, data.fuel.useGib)
                 .putBoolean(KEY_USE_CUSTOM_FUEL_FORMULA, data.fuel.useCustomFormula)
                 .putFloat(KEY_FUEL_MULTIPLIER, data.fuel.multiplier)
                 .putFloat(KEY_FUEL_OFFSET, data.fuel.offset)

@@ -40,6 +40,7 @@ public final class SettingsBackupTest {
         assertEquals(PanelConfig.HANDLE_BOTTOM, restored.movement.dragHandlePosition);
         assertFalse(restored.systemStatus.showRam);
         assertEquals(800, restored.systemStatus.textWeight);
+        assertTrue(restored.fuel.useGib);
         assertEquals(0.466f, restored.fuel.multiplier, 0f);
         assertEquals(6, restored.geometry.columns);
         assertEquals(960, restored.geometry.widthPixels);
@@ -649,7 +650,7 @@ public final class SettingsBackupTest {
                         8,
                         14,
                         800),
-                new SettingsBackup.FuelData(true, 0.466f, 3.25f),
+                new SettingsBackup.FuelData(true, true, 0.466f, 3.25f),
                 new SettingsBackup.GeometryData(960, 6, 2, 96, 20, 16, 10),
                 new SettingsBackup.AppearanceData(
                         0xFF123456,

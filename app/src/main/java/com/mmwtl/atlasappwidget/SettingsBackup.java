@@ -234,11 +234,13 @@ final class SettingsBackup {
     }
 
     static final class FuelData {
+        final boolean useGib;
         final boolean useCustomFormula;
         final float multiplier;
         final float offset;
 
-        FuelData(boolean useCustomFormula, float multiplier, float offset) {
+        FuelData(boolean useGib, boolean useCustomFormula, float multiplier, float offset) {
+            this.useGib = useGib;
             this.useCustomFormula = useCustomFormula;
             this.multiplier = multiplier;
             this.offset = offset;
@@ -422,6 +424,7 @@ final class SettingsBackup {
                         clampToHundreds(prefs.getInt(Prefs.KEY_SYSTEM_STATUS_TEXT_WEIGHT,
                                 PanelConfig.STATUS_TEXT_WEIGHT_DEFAULT))),
                 new FuelData(
+                        prefs.useGibForFuel(),
                         prefs.getBoolean(Prefs.KEY_USE_CUSTOM_FUEL_FORMULA, false),
                         clamp(prefs.getFloat(Prefs.KEY_FUEL_MULTIPLIER,
                                 FuelLevelProvider.DEFAULT_MULTIPLIER), -100f, 100f),
@@ -573,6 +576,7 @@ final class SettingsBackup {
                             .put("textSizeSp", data.systemStatus.textSizeSp)
                             .put("textWeight", data.systemStatus.textWeight))
                     .put("fuel", new JSONObject()
+                            .put("useGib", data.fuel.useGib)
                             .put("useCustomFormula", data.fuel.useCustomFormula)
                             .put("multiplier", readableFloat(data.fuel.multiplier))
                             .put("offset", readableFloat(data.fuel.offset)))
@@ -781,6 +785,8 @@ final class SettingsBackup {
                             requireInt(status, "textSizeSp", "settings.systemStatus.textSizeSp"),
                             requireInt(status, "textWeight", "settings.systemStatus.textWeight")),
                     new FuelData(
+                            fuel.has("useGib")
+                                    && requireBoolean(fuel, "useGib", "settings.fuel.useGib"),
                             requireBoolean(fuel, "useCustomFormula",
                                     "settings.fuel.useCustomFormula"),
                             requireFloat(fuel, "multiplier", "settings.fuel.multiplier"),
