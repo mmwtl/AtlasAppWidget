@@ -218,7 +218,7 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
                     ? config.themeMode == PanelConfig.THEME_NIGHT
                     : (context.getResources().getConfiguration().uiMode
                             & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            AtlasTheme.Palette palette = config.colorTheme(night).palette(night);
+            AtlasTheme.Palette palette = config.effectivePalette(night);
             views.setInt(R.id.widget_empty, "setBackgroundColor", palette.card);
             views.setTextColor(R.id.widget_empty_text, palette.text);
         }

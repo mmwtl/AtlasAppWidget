@@ -171,12 +171,24 @@ public final class ThemeColorsTest {
         Prefs prefs = new Prefs(context);
         prefs.putThemeSyncLauncher(true);
         prefs.putSyncOpacity(true);
-        android.content.Intent intent = new android.content.Intent(
+        FakeThemeProvider provider = new FakeThemeProvider();
+        provider.setRow("current", new Object[]{
+                3, "glass", "glass", "glass", PanelConfig.THEME_NIGHT, 60, 60, 60, 60,
+                AtlasTheme.GLASS.night.card, AtlasTheme.GLASS.night.raised, 0x96667C99,
+                AtlasTheme.GLASS.night.text, AtlasTheme.GLASS.night.textSecondary,
+                AtlasTheme.GLASS.night.accent
+        });
+        provider.setRow("day", provider.row("current"));
+        provider.setRow("night", provider.row("current"));
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(
+                LauncherThemeSync.AUTHORITY, provider);
+
+        android.content.Intent spoofed = new android.content.Intent(
                 LauncherThemeSync.ACTION_THEME_CHANGED)
-                .putExtra("theme_id", "glass")
-                .putExtra("theme_mode", PanelConfig.THEME_NIGHT)
-                .putExtra("widget_opacity", 60);
-        assertTrue(LauncherThemeSync.onBroadcast(context, intent));
+                .putExtra("version", 3)
+                .putExtra("theme_id", "crimson")
+                .putExtra("widget_opacity", 10);
+        assertTrue(LauncherThemeSync.onBroadcast(context, spoofed));
 
         PanelConfig config = prefs.panelConfig();
         assertEquals(AtlasTheme.GLASS, config.colorTheme);
@@ -185,16 +197,26 @@ public final class ThemeColorsTest {
         assertEquals(Math.round(60 * 255f / 100f), config.effectiveBackgroundAlpha(true));
         assertEquals(0, config.themeStrokeArgb(true) == 0 ? -1 : 0);
 
-        android.content.Intent split = new android.content.Intent(
-                LauncherThemeSync.ACTION_THEME_CHANGED)
-                .putExtra("theme_id", "glass")
-                .putExtra("theme_id_day", "titanium")
-                .putExtra("theme_id_night", "glass")
-                .putExtra("theme_mode", PanelConfig.THEME_AUTO)
-                .putExtra("widget_opacity", 60)
-                .putExtra("widget_opacity_day", 95)
-                .putExtra("widget_opacity_night", 60);
-        assertTrue(LauncherThemeSync.onBroadcast(context, split));
+        provider.setRow("current", new Object[]{
+                3, "glass", "titanium", "glass", PanelConfig.THEME_AUTO, 60, 95, 60, 60,
+                AtlasTheme.GLASS.night.card, AtlasTheme.GLASS.night.raised, 0x96667C99,
+                AtlasTheme.GLASS.night.text, AtlasTheme.GLASS.night.textSecondary,
+                AtlasTheme.GLASS.night.accent
+        });
+        provider.setRow("day", new Object[]{
+                3, "titanium", "titanium", "glass", PanelConfig.THEME_AUTO, 95, 95, 60, 95,
+                AtlasTheme.TITANIUM.day.card, AtlasTheme.TITANIUM.day.raised, 0x8CCFCFD6,
+                AtlasTheme.TITANIUM.day.text, AtlasTheme.TITANIUM.day.textSecondary,
+                AtlasTheme.TITANIUM.day.accent
+        });
+        provider.setRow("night", new Object[]{
+                3, "glass", "titanium", "glass", PanelConfig.THEME_AUTO, 60, 95, 60, 60,
+                AtlasTheme.GLASS.night.card, AtlasTheme.GLASS.night.raised, 0x96667C99,
+                AtlasTheme.GLASS.night.text, AtlasTheme.GLASS.night.textSecondary,
+                AtlasTheme.GLASS.night.accent
+        });
+        assertTrue(LauncherThemeSync.onBroadcast(context,
+                new android.content.Intent(LauncherThemeSync.ACTION_THEME_CHANGED)));
         PanelConfig mixed = prefs.panelConfig();
         assertEquals(AtlasTheme.TITANIUM, mixed.dayColorTheme);
         assertEquals(AtlasTheme.GLASS, mixed.nightColorTheme);
@@ -208,25 +230,20 @@ public final class ThemeColorsTest {
         Prefs prefs = new Prefs(context);
         prefs.putThemeSyncLauncher(true);
         prefs.putSyncOpacity(true);
-        android.content.Intent v3 = new android.content.Intent(
-                LauncherThemeSync.ACTION_THEME_CHANGED)
-                .putExtra("version", 3)
-                .putExtra("theme_id", "future_custom")
-                .putExtra("theme_id_day", "future_custom")
-                .putExtra("theme_id_night", "future_custom")
-                .putExtra("theme_mode", PanelConfig.THEME_AUTO)
-                .putExtra("widget_opacity", -1)
-                .putExtra("widget_opacity_day", -1)
-                .putExtra("widget_opacity_night", -1)
-                .putExtra("is_night", true)
-                .putExtra("effective_opacity", 74)
-                .putExtra("color_surface", 0xFF102030)
-                .putExtra("color_surface_raised", 0xFF203040)
-                .putExtra("color_stroke", 0x88AABBCC)
-                .putExtra("color_text_primary", 0xFFF0F4F8)
-                .putExtra("color_text_secondary", 0xFFA0B0C0)
-                .putExtra("color_accent", 0xFF3399FF);
-        assertTrue(LauncherThemeSync.onBroadcast(context, v3));
+        FakeThemeProvider provider = new FakeThemeProvider();
+        Object[] customNight = new Object[]{
+                3, "future_custom", "future_custom", "future_custom", PanelConfig.THEME_AUTO,
+                -1, -1, -1, 74, 0xFF102030, 0xFF203040, 0x88AABBCC,
+                0xFFF0F4F8, 0xFFA0B0C0, 0xFF3399FF
+        };
+        provider.setRow("current", customNight);
+        provider.setRow("day", customNight);
+        provider.setRow("night", customNight);
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(
+                LauncherThemeSync.AUTHORITY, provider);
+
+        assertTrue(LauncherThemeSync.onBroadcast(context,
+                new android.content.Intent(LauncherThemeSync.ACTION_THEME_CHANGED)));
 
         PanelConfig config = prefs.panelConfig();
         assertEquals(0xFF102030, config.widgetBackground(true));
@@ -234,5 +251,54 @@ public final class ThemeColorsTest {
         assertEquals(0xFF3399FF, config.widgetStroke(true));
         assertEquals(0x88AABBCC, config.themeStrokeArgb(true));
         assertEquals(Math.round(74 * 255f / 100f), config.effectiveBackgroundAlpha(true));
+        assertEquals(0xFF102030, config.effectivePalette(true).card);
+        assertEquals(0xFFF0F4F8, config.effectivePalette(true).text);
+    }
+
+    private static final class FakeThemeProvider extends android.content.ContentProvider {
+        private static final String[] COLUMNS = {
+                "version", "theme_id", "theme_id_day", "theme_id_night", "theme_mode",
+                "widget_opacity", "widget_opacity_day", "widget_opacity_night",
+                "effective_opacity", "color_surface", "color_surface_raised", "color_stroke",
+                "color_text_primary", "color_text_secondary", "color_accent"
+        };
+        private final java.util.Map<String, Object[]> rows = new java.util.HashMap<>();
+
+        void setRow(String path, Object[] row) {
+            rows.put(path, row);
+        }
+
+        Object[] row(String path) {
+            return rows.get(path);
+        }
+
+        @Override public boolean onCreate() {
+            return true;
+        }
+
+        @Override public android.database.Cursor query(android.net.Uri uri, String[] projection,
+                String selection, String[] selectionArgs, String sortOrder) {
+            Object[] row = rows.get(uri.getLastPathSegment());
+            if (row == null) return null;
+            android.database.MatrixCursor cursor = new android.database.MatrixCursor(COLUMNS, 1);
+            cursor.addRow(row);
+            return cursor;
+        }
+
+        @Override public String getType(android.net.Uri uri) {
+            return null;
+        }
+
+        @Override public android.net.Uri insert(android.net.Uri uri, android.content.ContentValues v) {
+            return null;
+        }
+
+        @Override public int delete(android.net.Uri uri, String s, String[] a) {
+            return 0;
+        }
+
+        @Override public int update(android.net.Uri uri, android.content.ContentValues v, String s, String[] a) {
+            return 0;
+        }
     }
 }
