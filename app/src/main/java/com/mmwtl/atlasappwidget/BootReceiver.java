@@ -89,10 +89,12 @@ public final class BootReceiver extends BroadcastReceiver {
                     new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
             );
+            String message = "Оверлей не запущен: включите или перевключите службу спецвозможностей";
             Notification notification = new Notification.Builder(context, RECOVERY_CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_notification)
                     .setContentTitle(context.getString(R.string.app_name))
-                    .setContentText("Оверлей не запущен: включите службу спецвозможностей")
+                    .setContentText(message)
+                    .setStyle(new Notification.BigTextStyle().bigText(message))
                     .setContentIntent(open)
                     .setAutoCancel(true)
                     .build();
