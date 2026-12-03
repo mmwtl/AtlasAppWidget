@@ -215,7 +215,7 @@ public final class AppPickerActivity extends ScaledActivity {
             boolean hasApplicationEntry = false;
             for (AppEntry entry : entries) {
                 available.add(entry.componentKey);
-                hasApplicationEntry |= !entry.isFuel();
+                hasApplicationEntry |= !entry.isFuel() && !entry.isCarPlay();
             }
             if (hasApplicationEntry) {
                 prefs.retainSelectedComponents(available);
@@ -559,6 +559,7 @@ public final class AppPickerActivity extends ScaledActivity {
             ));
             holder.appLabel.setText(entry.label);
             holder.activityLabel.setText(entry.activityLabel);
+            holder.componentLabel.setVisibility(entry.isCarPlay() ? View.GONE : View.VISIBLE);
             holder.componentLabel.setText(entry.isFuel()
                     ? getString(R.string.fuel_tile_component_label)
                     : getString(

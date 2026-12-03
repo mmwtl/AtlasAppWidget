@@ -69,6 +69,11 @@ final class AppEntry {
         return kind == Kind.FUEL;
     }
 
+    boolean isCarPlay() {
+        return componentName != null
+                && CarPlayLaunchActivity.class.getName().equals(componentName.getClassName());
+    }
+
     boolean isShortcut() {
         return kind == Kind.SHORTCUT;
     }

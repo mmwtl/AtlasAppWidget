@@ -49,6 +49,7 @@ final class AppRepository {
         }
 
         ArrayList<AppEntry> result = new ArrayList<>(unique.values());
+        result.add(carPlayEntry(context, new ComponentName(context, CarPlayLaunchActivity.class)));
         result.add(AppEntry.fuel(
                 context.getString(R.string.fuel_tile_name),
                 context.getString(R.string.fuel_tile_picker_description)
@@ -81,6 +82,11 @@ final class AppRepository {
 
         PackageManager packageManager = context.getPackageManager();
         Map<String, AppEntry> byComponent = new LinkedHashMap<>();
+        ComponentName carPlay = new ComponentName(context, CarPlayLaunchActivity.class);
+        String carPlayKey = carPlay.flattenToString();
+        if (selectedKeySet.contains(carPlayKey)) {
+            byComponent.put(carPlayKey, carPlayEntry(context, carPlay));
+        }
         if (selectedKeySet.contains(AppEntry.FUEL_COMPONENT_KEY)) {
             byComponent.put(AppEntry.FUEL_COMPONENT_KEY, AppEntry.fuel(
                     context.getString(R.string.fuel_tile_name),
@@ -133,6 +139,7 @@ final class AppRepository {
         for (ShortcutEntry shortcut : loadValidShortcuts(context)) {
             shortcuts.put(shortcut.spec.key, shortcut);
         }
+        ComponentName carPlay = new ComponentName(context, CarPlayLaunchActivity.class);
         for (String key : prefs.selectedComponents()) {
             if (AppEntry.FUEL_COMPONENT_KEY.equals(key)) {
                 result.add(AppEntry.fuel(
@@ -143,7 +150,8 @@ final class AppRepository {
             }
             ComponentName component = ComponentName.unflattenFromString(key);
             if (component != null) {
-                result.add(new AppEntry(component, "", ""));
+                result.add(carPlay.equals(component)
+                        ? carPlayEntry(context, carPlay) : new AppEntry(component, "", ""));
                 continue;
             }
             ShortcutEntry shortcut = shortcuts.get(key);
@@ -152,6 +160,11 @@ final class AppRepository {
             }
         }
         return result;
+    }
+
+    private static AppEntry carPlayEntry(Context context, ComponentName component) {
+        return new AppEntry(component, context.getString(R.string.carplay_shortcut_name),
+                context.getString(R.string.carplay_shortcut_description));
     }
 
     private static List<ShortcutEntry> loadValidShortcuts(Context context) {

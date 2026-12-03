@@ -207,7 +207,7 @@
     <string name="settings_import_confirm_message">Текущие переносимые настройки и список выбранных элементов будут заменены значениями из JSON. Разрешения, работа сервиса и файлы пользовательских иконок не изменятся.</string>
     <string name="picker_back">← Назад</string>
     <string name="picker_title">Приложения, activity и ярлыки</string>
-    <string name="picker_hint">Добавляйте приложения, legacy-ярлыки других программ и встроенную плитку топлива. Для ярлыка Atlas сохраняет полный Intent, включая extras; стрелки меняют порядок элементов в панели.</string>
+    <string name="picker_hint">В списке доступны приложения, ярлыки, CarPlay и плитка топлива. Меняйте порядок элементов стрелками.</string>
     <string name="picker_search">Поиск по названию, пакету или activity</string>
     <string name="picker_loading">Загрузка списка…</string>
     <string name="add_shortcut">Добавить ярлык</string>
@@ -235,6 +235,8 @@
     <string name="drag_panel">Перетащить панель</string>
     <string name="launch_failed">Не удалось открыть %1$s</string>
     <string name="fuel_tile_name">Топливо</string>
+    <string name="carplay_shortcut_name">CarPlay</string>
+    <string name="carplay_shortcut_description">Открывает главный экран подключённого CarPlay</string>
     <string name="fuel_tile_picker_description">Встроенная живая плитка бака</string>
     <string name="fuel_tile_component_label">Atlas App Widget · датчик топлива</string>
     <string name="fuel_free_short">СВОБОДНО</string>
