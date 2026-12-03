@@ -60,6 +60,18 @@ final class AppRepository {
         return result;
     }
 
+    static List<ResolveInfo> loadShortcutProviders(Context context) {
+        PackageManager pm = context.getPackageManager();
+        Intent createShortcut = new Intent(Intent.ACTION_CREATE_SHORTCUT);
+        List<ResolveInfo> shortcuts = new ArrayList<>(
+                pm.queryIntentActivities(createShortcut, PackageManager.MATCH_DEFAULT_ONLY));
+        shortcuts.removeIf(info -> !available(info.activityInfo)
+                || (info.activityInfo.permission != null && context.checkSelfPermission(
+                        info.activityInfo.permission) != PackageManager.PERMISSION_GRANTED));
+        shortcuts.sort(new ResolveInfo.DisplayNameComparator(pm));
+        return shortcuts;
+    }
+
     static List<AppEntry> loadSelectedActivities(Context context, Prefs prefs) {
         List<String> selectedKeys = prefs.selectedComponents();
         if (selectedKeys.isEmpty()) {

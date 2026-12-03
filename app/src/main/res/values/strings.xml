@@ -211,11 +211,13 @@
     <string name="picker_search">Поиск по названию, пакету или activity</string>
     <string name="picker_loading">Загрузка списка…</string>
     <string name="add_shortcut">Добавить ярлык</string>
+    <string name="shortcut_picker_title">Выберите ярлык</string>
     <string name="remove_from_panel">Убрать с панели</string>
     <string name="remove_shortcut">Удалить ярлык</string>
     <string name="shortcut_saved">Ярлык добавлен</string>
     <string name="shortcut_invalid">Ярлык отклонён: недопустимая цель или превышен лимит</string>
-    <string name="shortcut_create_unavailable">В системе нет мастера создания ярлыков</string>
+    <string name="shortcut_create_unavailable">Нет доступных ярлыков</string>
+    <string name="shortcut_create_failed">Не удалось открыть настройку ярлыка</string>
     <string name="choose_image">Выбрать изображение</string>
     <string name="restore_system_icon">Вернуть системную иконку</string>
     <string name="cancel">Отмена</string>

@@ -2,17 +2,23 @@ package com.mmwtl.atlasappwidget;
 
 import android.Manifest;
 import android.app.AlertDialog;
-import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -25,6 +31,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -125,7 +132,7 @@ public final class AppPickerActivity extends ScaledActivity {
         root.addView(toolbar);
 
         Button addShortcut = Ui.button(this, R.string.add_shortcut);
-        addShortcut.setOnClickListener(view -> createShortcut());
+        addShortcut.setOnClickListener(view -> chooseShortcut());
         Ui.topMargin(addShortcut, 12);
         root.addView(addShortcut);
 
@@ -272,11 +279,68 @@ public final class AppPickerActivity extends ScaledActivity {
         }
     }
 
-    private void createShortcut() {
-        try {
-            startActivityForResult(new Intent(Intent.ACTION_CREATE_SHORTCUT), REQUEST_SHORTCUT);
-        } catch (android.content.ActivityNotFoundException error) {
+    private void chooseShortcut() {
+        List<ResolveInfo> shortcuts = AppRepository.loadShortcutProviders(this);
+        if (shortcuts.isEmpty()) {
             Toast.makeText(this, R.string.shortcut_create_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        PackageManager pm = getPackageManager();
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(Ui.dp(this, 24), Ui.dp(this, 8), Ui.dp(this, 24), Ui.dp(this, 16));
+        int maxListHeight = Math.min(Ui.dp(this, 560), listView.getRootView().getHeight() * 2 / 3);
+        ScrollView scroller = new ScrollView(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int height = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED ? maxListHeight
+                        : Math.min(MeasureSpec.getSize(heightSpec), maxListHeight);
+                super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST));
+            }
+        };
+        scroller.addView(list);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.shortcut_picker_title)
+                .setView(scroller)
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        int iconSize = Ui.dp(this, 36);
+        for (ResolveInfo shortcut : shortcuts) {
+            ActivityInfo activity = shortcut.activityInfo;
+            String title = shortcut.loadLabel(pm).toString();
+            String app = activity.applicationInfo.loadLabel(pm).toString();
+            Button row = Ui.button(this, title);
+            row.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            if (!app.equals(title)) {
+                SpannableString text = new SpannableString(title + "\n" + app);
+                int subtitle = title.length() + 1;
+                text.setSpan(new ForegroundColorSpan(Ui.TEXT_SECONDARY), subtitle, text.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                text.setSpan(new RelativeSizeSpan(0.85f), subtitle, text.length(),
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                row.setText(text);
+            }
+            Drawable icon = shortcut.loadIcon(pm);
+            icon.setBounds(0, 0, iconSize, iconSize);
+            row.setCompoundDrawablesRelative(icon, null, null, null);
+            row.setCompoundDrawablePadding(Ui.dp(this, 12));
+            row.setOnClickListener(view -> {
+                dialog.dismiss();
+                createShortcut(new ComponentName(activity.packageName, activity.name));
+            });
+            Ui.topMargin(row, 6);
+            list.addView(row);
+        }
+        CompactDialog.show(dialog);
+    }
+
+    private void createShortcut(ComponentName component) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_CREATE_SHORTCUT).setComponent(component);
+            startActivityForResult(intent, REQUEST_SHORTCUT);
+        } catch (ActivityNotFoundException | SecurityException error) {
+            Toast.makeText(this, R.string.shortcut_create_failed, Toast.LENGTH_LONG).show();
         }
     }
 
