@@ -32,6 +32,7 @@ import java.util.concurrent.Executors;
 
 public final class AtlasAppWidgetProvider extends AppWidgetProvider {
     private static final ExecutorService RENDERER = Executors.newSingleThreadExecutor();
+    static final String OPTION_RESTORED_FROM_ID = "atlas_restored_from_id";
     /**
      * Widgets whose panel this process has sent whole. The system forgets the views on reboot and
      * when the app is updated, and a partial update then becomes the whole widget: the strip alone.
@@ -78,7 +79,7 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
         Prefs prefs = new Prefs(context);
         prefs.setWidgetsConfigured(appWidgetIds, false);
         for (int widgetId : appWidgetIds) {
-            prefs.forWidget(widgetId).removeProfile();
+            prefs.forWidget(widgetId).archiveProfile();
         }
         WidgetFuelService.sync(context);
     }
@@ -182,13 +183,19 @@ public final class AtlasAppWidgetProvider extends AppWidgetProvider {
                 continue;
             }
             try {
+                Bundle options = manager.getAppWidgetOptions(widgetId);
+                int restoredFrom = options == null ? AppWidgetManager.INVALID_APPWIDGET_ID
+                        : options.getInt(OPTION_RESTORED_FROM_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+                if (restoredFrom != AppWidgetManager.INVALID_APPWIDGET_ID && restoredFrom != widgetId) {
+                    prefs.moveProfile(restoredFrom, widgetId);
+                }
                 Prefs widget = prefs.forWidget(widgetId);
                 List<AppEntry> entries = prefs.isWidgetMode()
                         ? AppRepository.loadSelectedActivities(context, widget) : List.of();
                 RemoteViews views = entries.isEmpty()
                         ? emptyViews(context, widget, widgetId)
                         : panelViews(context, widget, widget.panelConfig(), entries,
-                                manager.getAppWidgetOptions(widgetId), widgetId);
+                                options, widgetId);
                 manager.updateAppWidget(widgetId, views);
                 if (entries.isEmpty()) {
                     RENDERED.remove(widgetId);

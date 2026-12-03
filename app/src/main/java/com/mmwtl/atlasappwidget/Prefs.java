@@ -194,15 +194,46 @@ final class Prefs {
         editor.apply();
     }
 
-    /** A restored widget gets a new id from the launcher and keeps its profile. */
-    void moveProfile(int oldId, int newId) {
-        Prefs old = forWidget(oldId);
-        if (!old.hasProfile()) {
+    /**
+     * Archives the widget profile instead of erasing it immediately so an automatic rebind
+     * after pm disable-user / pm enable can restore the widget's settings.
+     */
+    void archiveProfile() {
+        if (widgetId == NO_WIDGET || !hasProfile()) {
             return;
         }
+        Map<String, Object> saved = profile();
         SharedPreferences.Editor editor = values.edit();
-        putProfile(editor, newId, old.profile());
-        removeProfile(editor, oldId);
+        removeByPrefix(editor, archivedPrefix(widgetId));
+        putWithPrefix(editor, archivedPrefix(widgetId), saved);
+        editor.putLong(archivedPrefix(widgetId) + ARCHIVED_AT_SUFFIX, System.currentTimeMillis());
+        removeProfile(editor, widgetId);
+        pruneArchive(editor, widgetId);
+        editor.apply();
+    }
+
+    /** A restored widget gets a new id from the launcher and keeps its profile (active or archived). */
+    void moveProfile(int oldId, int newId) {
+        if (oldId == NO_WIDGET || newId == NO_WIDGET || oldId == newId || forWidget(newId).hasProfile()) {
+            return;
+        }
+        Prefs old = forWidget(oldId);
+        if (old.hasProfile()) {
+            SharedPreferences.Editor editor = values.edit();
+            putProfile(editor, newId, old.profile());
+            removeProfile(editor, oldId);
+            removeByPrefix(editor, archivedPrefix(oldId));
+            editor.apply();
+            return;
+        }
+        String archive = archivedPrefix(oldId);
+        if (!values.contains(archive + PROFILE_MARKER)) {
+            return;
+        }
+        Map<String, Object> restored = readByPrefix(archive);
+        SharedPreferences.Editor editor = values.edit();
+        putProfile(editor, newId, restored);
+        removeByPrefix(editor, archive);
         editor.apply();
     }
 
@@ -247,13 +278,25 @@ final class Prefs {
         return result;
     }
 
+    private static final String KEY_ARCHIVED_PREFIX = "widget_archived_";
+    private static final String ARCHIVED_AT_SUFFIX = "_archived_at";
+    private static final int MAX_ARCHIVED_PROFILES = 10;
+
     private static String profilePrefix(int id) {
         return KEY_PROFILE_PREFIX + id + "_";
     }
 
+    private static String archivedPrefix(int id) {
+        return KEY_ARCHIVED_PREFIX + id + "_";
+    }
+
     private void putProfile(SharedPreferences.Editor editor, int id, Map<String, Object> profile) {
         removeProfile(editor, id);
-        String prefix = profilePrefix(id);
+        putWithPrefix(editor, profilePrefix(id), profile);
+    }
+
+    private void putWithPrefix(SharedPreferences.Editor editor, String prefix,
+            Map<String, Object> profile) {
         for (Map.Entry<String, Object> entry : profile.entrySet()) {
             if (entry.getValue() instanceof Integer number) {
                 editor.putInt(prefix + entry.getKey(), number);
@@ -266,12 +309,58 @@ final class Prefs {
         editor.putBoolean(prefix + PROFILE_MARKER, true);
     }
 
+    private Map<String, Object> readByPrefix(String prefix) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (Map.Entry<String, ?> entry : values.getAll().entrySet()) {
+            String key = entry.getKey();
+            if (key.startsWith(prefix) && !key.endsWith("_" + PROFILE_MARKER)
+                    && !key.endsWith(ARCHIVED_AT_SUFFIX)) {
+                result.put(key.substring(prefix.length()), entry.getValue());
+            }
+        }
+        return result;
+    }
+
     private void removeProfile(SharedPreferences.Editor editor, int id) {
-        String prefix = profilePrefix(id);
+        removeByPrefix(editor, profilePrefix(id));
+    }
+
+    private void removeByPrefix(SharedPreferences.Editor editor, String prefix) {
         for (String key : values.getAll().keySet()) {
             if (key.startsWith(prefix)) {
                 editor.remove(key);
             }
+        }
+    }
+
+    private void pruneArchive(SharedPreferences.Editor editor, int keepId) {
+        Map<Integer, Long> timestamps = new LinkedHashMap<>();
+        for (Map.Entry<String, ?> entry : values.getAll().entrySet()) {
+            String key = entry.getKey();
+            if (key.startsWith(KEY_ARCHIVED_PREFIX) && key.endsWith(ARCHIVED_AT_SUFFIX)
+                    && entry.getValue() instanceof Long ts) {
+                String middle = key.substring(KEY_ARCHIVED_PREFIX.length(),
+                        key.length() - ARCHIVED_AT_SUFFIX.length());
+                if (middle.endsWith("_")) {
+                    middle = middle.substring(0, middle.length() - 1);
+                }
+                try {
+                    int id = Integer.parseInt(middle);
+                    if (id != keepId) {
+                        timestamps.put(id, ts);
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        if (timestamps.size() < MAX_ARCHIVED_PROFILES) {
+            return;
+        }
+        List<Map.Entry<Integer, Long>> entries = new ArrayList<>(timestamps.entrySet());
+        entries.sort(Map.Entry.comparingByValue());
+        int toDrop = entries.size() - (MAX_ARCHIVED_PROFILES - 1);
+        for (int i = 0; i < toDrop; i++) {
+            removeByPrefix(editor, archivedPrefix(entries.get(i).getKey()));
         }
     }
 
